@@ -187,6 +187,72 @@ body.grabbing canvas {
   }
 }
 
+/* Screen controls stay reachable when the other panels are hidden. */
+#displayControls {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 110;
+  display: flex;
+  gap: 8px;
+}
+
+#displayControls button,
+#fullscreenMessage {
+  padding: 0 12px;
+  border: 1px solid rgba(100, 200, 255, 0.35);
+  border-radius: 9px;
+  background: rgba(24, 24, 48, 0.9);
+  color: #a2deff;
+  font: 600 11px 'Orbitron', monospace;
+}
+
+#displayControls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  cursor: pointer;
+}
+
+#displayControls button:hover,
+#displayControls button:focus-visible {
+  background: #273950;
+  color: white;
+  border-color: #64c8ff;
+}
+
+#displayControls svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+#toggleControls[aria-expanded='false'] svg {
+  transform: scaleX(-1);
+}
+
+body.controls-hidden :is(#mainPanel, #stats, #instructions),
+#fullscreenBtn:not(.active) .shrink,
+#fullscreenBtn.active .expand,
+#fullscreenMessage:empty {
+  display: none;
+}
+
+#fullscreenMessage {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 100%;
+  padding: 12px;
+  line-height: 1.5;
+}
+
 /* Main Panel */
 #mainPanel {
   position: relative;
@@ -660,7 +726,7 @@ body.grabbing canvas {
 /* Performance Stats */
 #stats {
   position: absolute;
-  top: 20px;
+  top: 74px;
   right: 20px;
   background: linear-gradient(
     135deg,
@@ -760,6 +826,17 @@ body.grabbing canvas {
 }
 
 @media (max-width: 1024px), (max-height: 540px) {
+  #displayControls {
+    top: 10px;
+    right: 10px;
+  }
+
+  #displayControls button {
+    padding: 0 9px;
+    min-height: 44px;
+    font-size: 10px;
+  }
+
   #stats,
   #instructions {
     display: none;

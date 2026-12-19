@@ -161,7 +161,7 @@ function init () {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.setClearColor(0x000000, 0)
   document.getElementById('viewport').appendChild(renderer.domElement)
-  onWindowResize()
+  resizeViewport()
 
   clock = new THREE.Clock()
 
@@ -440,7 +440,7 @@ function setupControls () {
 
 function setupEventListeners () {
   // Keep Space available after a pointer click, while preserving Tab focus.
-  document.getElementById('mainPanel').addEventListener('click', e => {
+  document.addEventListener('click', e => {
     if (e.detail > 0) e.target.closest('button')?.blur()
   }, true)
 
@@ -464,6 +464,7 @@ function setupEventListeners () {
     .getElementById('showTrails')
     .addEventListener('change', toggleOrbitTrails)
 
+  setupScreenControls()
   setupPointerControls()
 
   // Keyboard controls
@@ -473,8 +474,8 @@ function setupEventListeners () {
 
   renderer.domElement.addEventListener('webglcontextrestored', () => clock.start())
 
-  // Window resize
-  window.addEventListener('resize', onWindowResize)
+  // The canvas also changes size when the panel is toggled.
+  new ResizeObserver(resizeViewport).observe(document.getElementById('viewport'))
 
   // Modal controls
   document.querySelector('.close').addEventListener('click', closePlanetModal)
@@ -485,12 +486,67 @@ function setupEventListeners () {
   })
 }
 
+function setupScreenControls () {
+  const controls = document.getElementById('toggleControls')
+  const fullscreen = document.getElementById('fullscreenBtn')
+  const message = document.getElementById('fullscreenMessage')
+  const root = document.documentElement
+  const enter = root.requestFullscreen || root.webkitRequestFullscreen
+  const exit = document.exitFullscreen || document.webkitExitFullscreen
+  let messageTimer
+
+  controls.addEventListener('click', () => {
+    hideTooltip()
+    const hidden = document.body.classList.toggle('controls-hidden')
+    const label = hidden ? 'Show controls' : 'Hide controls'
+    controls.setAttribute('aria-expanded', String(!hidden))
+    controls.querySelector('span').textContent = label
+    controls.title = label + ' (H)'
+  })
+
+  function isFullscreen () {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement)
+  }
+
+  function syncFullscreen () {
+    const active = isFullscreen()
+    fullscreen.classList.toggle('active', active)
+    fullscreen.querySelector('span').textContent = active ? 'Exit fullscreen' : 'Fullscreen'
+    fullscreen.title = active ? 'Exit fullscreen (F)' : 'Enter fullscreen (F)'
+    message.textContent = ''
+  }
+
+  function showFullscreenError () {
+    message.textContent = 'Fullscreen is unavailable in this browser or window.'
+    clearTimeout(messageTimer)
+    messageTimer = setTimeout(() => { message.textContent = '' }, 4000)
+  }
+
+  fullscreen.addEventListener('click', async () => {
+    hideTooltip()
+    if (!enter || !exit) return showFullscreenError()
+    try {
+      if (isFullscreen()) await exit.call(document)
+      else await enter.call(root)
+    } catch {
+      showFullscreenError()
+    }
+  })
+
+  // Native exits, including Escape, must update the button as well.
+  document.addEventListener('fullscreenchange', syncFullscreen)
+  document.addEventListener('webkitfullscreenchange', syncFullscreen)
+  document.addEventListener('webkitfullscreenerror', showFullscreenError)
+  syncFullscreen()
+}
+
 function setupPointerControls () {
   const canvas = renderer.domElement
   const pointer = new THREE.Vector2()
   const raycaster = new THREE.Raycaster()
   const bodies = [sun, ...planets.map(planet => planet.mesh)]
   let drag = null
+  let pendingSelection = null
 
   function bodyAt (event) {
     const rect = canvas.getBoundingClientRect()
@@ -507,6 +563,7 @@ function setupPointerControls () {
 
   canvas.addEventListener('pointerdown', e => {
     if (!e.isPrimary || e.button !== 0) return
+    pendingSelection = null
     hideTooltip()
     canvas.setPointerCapture(e.pointerId)
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
@@ -535,10 +592,14 @@ function setupPointerControls () {
 
   canvas.addEventListener('pointerup', e => {
     if (drag?.id !== e.pointerId) return
-    const moved = drag.moved
+    if (!drag.moved) pendingSelection = bodyAt(e)
     endDrag()
-    if (moved) return
-    const body = bodyAt(e)
+  })
+
+  // Opening on pointerup lets the same tap click the new dialog's backdrop.
+  canvas.addEventListener('click', () => {
+    const body = pendingSelection
+    pendingSelection = null
     if (body && body !== sun) showPlanetInfo(body.userData)
   })
 
@@ -587,6 +648,12 @@ function handleKeyboard (e) {
   }
   if (e.repeat) return
   switch (e.code) {
+    case 'KeyH':
+      document.getElementById('toggleControls').click()
+      break
+    case 'KeyF':
+      document.getElementById('fullscreenBtn').click()
+      break
     case 'KeyR':
       resetSimulation()
       break
@@ -794,8 +861,10 @@ function updateOrbitTrail (planet) {
   geometry.setDrawRange(0, count + 1)
 }
 
-function onWindowResize () {
+function resizeViewport () {
   const { clientWidth: width, clientHeight: height } = renderer.domElement
+  if (!width || !height) return
+  hideTooltip()
   camera.aspect = width / height
   camera.zoom = Math.min(1, camera.aspect)
   camera.updateProjectionMatrix()

@@ -6,9 +6,9 @@ let globalSpeedMultiplier = 1.0
 let cameraAngle = 0.5 // Horizontal rotation angle
 let cameraPhi = Math.PI / 3 // Vertical angle (60 degrees from top)
 let cameraDistance = 50
-let orbitTrails = []
-let planetLabels = []
-let selectedPlanet = null
+let cameraAnimation = null
+const trailLength = 200
+const planetLabels = document.getElementById('planetLabels')
 let frameCount = 0
 let lastFpsTime = 0
 let currentFps = 60
@@ -140,37 +140,39 @@ const planetData = [
 
 // Initialization
 function init () {
-  showLoadingScreen()
+  if (!window.THREE) {
+    showLoadingError('Could not load Three.js. Check your connection and reload.')
+    return
+  }
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  } catch (error) {
+    showLoadingError('Could not start WebGL. Enable hardware acceleration and reload.')
+    return
+  }
 
-  // Scene setup
   scene = new THREE.Scene()
-  camera = new THREE.PerspectiveCamera(
-    75,
-    window.innerWidth / window.innerHeight,
-    0.1,
-    1000
-  )
+  camera = new THREE.PerspectiveCamera(75, 1, 0.1, 1000)
 
   // Set initial camera position using spherical coordinates
   updateCameraPosition()
 
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-  renderer.setSize(window.innerWidth, window.innerHeight)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.setClearColor(0x000000, 0)
-  document.body.appendChild(renderer.domElement)
+  document.getElementById('viewport').appendChild(renderer.domElement)
+  onWindowResize()
 
   clock = new THREE.Clock()
 
   // Enhanced lighting
-  scene.add(new THREE.AmbientLight(0x404040, 0.3))
+  scene.add(new THREE.AmbientLight(0xffffff, 0.3))
 
   const sunLight = new THREE.PointLight(0xffffff, 2, 100)
   sunLight.position.set(0, 0, 0)
   sunLight.castShadow = true
-  sunLight.shadow.mapSize.width = 2048
-  sunLight.shadow.mapSize.height = 2048
+  // Point lights pack six shadow views into one large texture.
+  sunLight.shadow.mapSize.set(256, 256)
   scene.add(sunLight)
 
   createSun()
@@ -179,11 +181,9 @@ function init () {
   setupControls()
   setupEventListeners()
 
-  // Hide loading screen after a delay
-  setTimeout(() => {
-    hideLoadingScreen()
-    animate()
-  }, 2000)
+  lastFpsTime = performance.now()
+  animate()
+  hideLoadingScreen()
 }
 
 function updateCameraPosition () {
@@ -193,10 +193,12 @@ function updateCameraPosition () {
   camera.position.z =
     cameraDistance * Math.sin(cameraPhi) * Math.sin(cameraAngle)
   camera.lookAt(0, 0, 0)
+  // A pointer event can pick a planet before the next render.
+  camera.updateMatrixWorld()
 }
 
-function showLoadingScreen () {
-  document.getElementById('loadingScreen').style.display = 'flex'
+function showLoadingError (message) {
+  document.querySelector('.loading-content').textContent = message
 }
 
 function hideLoadingScreen () {
@@ -209,11 +211,7 @@ function hideLoadingScreen () {
 
 function createSun () {
   const sunGeo = new THREE.SphereGeometry(2, 32, 32)
-  const sunMat = new THREE.MeshBasicMaterial({
-    color: 0xffdd44,
-    emissive: 0xffaa00,
-    emissiveIntensity: 0.3
-  })
+  const sunMat = new THREE.MeshBasicMaterial({ color: 0xffdd44 })
   sun = new THREE.Mesh(sunGeo, sunMat)
   sun.name = 'Sun'
   scene.add(sun)
@@ -230,12 +228,11 @@ function createSun () {
 }
 
 function createPlanets () {
-  planetData.forEach((data, i) => {
+  planetData.forEach(data => {
     const geo = new THREE.SphereGeometry(data.size, 32, 32)
     const mat = new THREE.MeshLambertMaterial({ color: data.color })
     const planet = new THREE.Mesh(geo, mat)
 
-    planet.position.x = data.distance
     planet.name = data.name
     planet.userData = data
     planet.castShadow = true
@@ -247,22 +244,37 @@ function createPlanets () {
 
     // Create orbit trail
     const trailGeometry = new THREE.BufferGeometry()
+    const positions = new THREE.BufferAttribute(new Float32Array(trailLength * 3), 3)
+    positions.setUsage(THREE.DynamicDrawUsage)
+    trailGeometry.setAttribute('position', positions)
+    trailGeometry.setDrawRange(0, 0)
+    trailGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), data.distance)
     const trailMaterial = new THREE.LineBasicMaterial({
       color: data.color,
       transparent: true,
       opacity: 0.3
     })
     const trail = new THREE.Line(trailGeometry, trailMaterial)
+    trail.visible = document.getElementById('showTrails').checked
     scene.add(trail)
-    orbitTrails.push({ trail, positions: [] })
 
-    planets.push({
+    const label = document.createElement('span')
+    label.textContent = data.name
+    planetLabels.appendChild(label)
+
+    const initialAngle = Math.random() * Math.PI * 2
+    const state = {
       mesh: planet,
-      data: data,
-      speed: data.speed * 0.01,
-      angle: Math.random() * Math.PI * 2,
-      originalSpeed: data.speed * 0.01
-    })
+      data,
+      trail,
+      label,
+      orbitRate: data.speed * 0.01,
+      speedMultiplier: 1,
+      angle: initialAngle,
+      initialAngle
+    }
+    updatePlanetPosition(state)
+    planets.push(state)
 
     // Saturn rings
     if (data.name === 'Saturn') {
@@ -277,48 +289,74 @@ function createPlanets () {
       rings.rotation.x = Math.PI / 2
       planet.add(rings)
     }
-
-    // Create planet label
-    createPlanetLabel(planet, data.name)
   })
 }
 
+function updatePlanetPosition (planet) {
+  planet.mesh.position.set(
+    Math.cos(planet.angle) * planet.data.distance,
+    0,
+    Math.sin(planet.angle) * planet.data.distance
+  )
+}
+
 function createOrbitLine (distance) {
-  const orbitGeo = new THREE.RingGeometry(distance - 0.02, distance + 0.02, 128)
-  const orbitMat = new THREE.MeshBasicMaterial({
-    color: 0x444444,
+  const circle = new THREE.EllipseCurve(0, 0, distance, distance)
+  const orbitGeo = new THREE.BufferGeometry().setFromPoints(circle.getPoints(192))
+  const orbitMat = new THREE.LineBasicMaterial({
+    color: 0x737b9c,
     transparent: true,
-    opacity: 0.4,
-    side: THREE.DoubleSide
+    opacity: 0.35,
+    depthWrite: false
   })
-  const orbit = new THREE.Mesh(orbitGeo, orbitMat)
+  const orbit = new THREE.Line(orbitGeo, orbitMat)
   orbit.rotation.x = Math.PI / 2
   orbit.userData = { isOrbitLine: true }
   scene.add(orbit)
 }
 
-function createPlanetLabel (planet, name) {
-  const canvas = document.createElement('canvas')
-  const context = canvas.getContext('2d')
-  canvas.width = 256
-  canvas.height = 64
+// Project into screen space so labels stay legible even directly overhead.
+function positionPlanetLabels () {
+  if (planetLabels.hidden) return
+  const { width, height } = renderer.domElement
+  const focalLength = height * camera.projectionMatrix.elements[5] / 2
+  const point = new THREE.Vector3()
+  const sunRadius = 2.5 * focalLength / cameraDistance
+  const occupied = [{ x: width / 2, y: height / 2, w: sunRadius, h: sunRadius }]
+  const visible = []
 
-  context.fillStyle = 'rgba(0, 0, 0, 0.8)'
-  context.fillRect(0, 0, canvas.width, canvas.height)
+  // Reserve the projected disks before placing names around them.
+  planets.forEach(({ mesh, data, label }) => {
+    point.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse)
+    const radius = data.size * focalLength / -point.z
+    point.applyMatrix4(camera.projectionMatrix)
+    label.hidden = Math.abs(point.x) > 1 || Math.abs(point.y) > 1 || Math.abs(point.z) > 1
+    if (label.hidden) return
 
-  context.fillStyle = '#ffffff'
-  context.font = 'bold 24px Orbitron'
-  context.textAlign = 'center'
-  context.fillText(name, canvas.width / 2, canvas.height / 2 + 8)
+    const x = Math.round((point.x + 1) * width / 2)
+    const y = Math.round((1 - point.y) * height / 2)
+    occupied.push({ x, y, w: radius, h: radius })
+    visible.push({ x, y, radius, label })
+  })
 
-  const texture = new THREE.CanvasTexture(canvas)
-  const material = new THREE.SpriteMaterial({ map: texture, transparent: true })
-  const sprite = new THREE.Sprite(material)
-  sprite.scale.set(4, 1, 1)
-  sprite.position.y = planet.userData.size + 1.5
-  sprite.userData = { isPlanetLabel: true }
-  planet.add(sprite)
-  planetLabels.push(sprite)
+  visible.forEach(({ x, y, radius, label }) => {
+    const halfWidth = label.textContent.length * 4 + 2
+    x = Math.max(halfWidth, Math.min(width - halfWidth, x))
+    // Try the nearest free row above or below, including in side view.
+    for (let offset = Math.ceil(radius) + 10; offset < height; offset += 16) {
+      for (const row of [y - offset, y + offset]) {
+        if (row < 8 || row > height - 8) continue
+        if (occupied.some(box =>
+          Math.abs(box.x - x) < box.w + halfWidth && Math.abs(box.y - row) < box.h + 8
+        )) continue
+
+        occupied.push({ x, y: row, w: halfWidth, h: 8 })
+        label.style.transform = `translate(${x}px, ${row}px) translate(-50%, -50%)`
+        return
+      }
+    }
+    label.hidden = true
+  })
 }
 
 function createStarField () {
@@ -365,29 +403,25 @@ function setupControls () {
   planets.forEach((planet, i) => {
     const div = document.createElement('div')
     div.className = 'planet-control'
+    const color = planet.data.color.toString(16).padStart(6, '0')
     div.innerHTML = `
-            <div class="planet-info" data-planet="${i}">
-                <div class="planet-color" style="background-color: #${planet.data.color
-                  .toString(16)
-                  .padStart(6, '0')}"></div>
-                <div class="planet-name">${planet.data.name}</div>
-            </div>
-            <div class="speed-controls">
-                <input type="range" class="speed-slider" id="speed-${i}" min="0" max="5" step="0.1" value="${
-      planet.data.speed * 0.01
-    }">
-                <div class="speed-value" id="display-${i}">${(
-      planet.data.speed * 0.01
-    ).toFixed(1)}x</div>
-            </div>
-        `
+      <button class="planet-info" data-planet="${i}">
+        <span class="planet-color" style="background-color: #${color}"></span>
+        <span class="planet-name">${planet.data.name}</span>
+      </button>
+      <div class="speed-controls">
+        <input type="range" class="speed-slider" id="speed-${i}"
+          aria-label="${planet.data.name} orbit speed" min="0" max="5" step="0.1" value="1">
+        <div class="speed-value" id="display-${i}">1.0x</div>
+      </div>
+    `
     container.appendChild(div)
 
     // Speed slider event
     document.getElementById(`speed-${i}`).addEventListener('input', e => {
-      planet.speed = parseFloat(e.target.value)
+      planet.speedMultiplier = e.target.valueAsNumber
       document.getElementById(`display-${i}`).textContent =
-        planet.speed.toFixed(1) + 'x'
+        planet.speedMultiplier.toFixed(1) + 'x'
     })
 
     // Planet info click event
@@ -398,26 +432,25 @@ function setupControls () {
 
   // Global speed control
   document.getElementById('globalSpeed').addEventListener('input', e => {
-    globalSpeedMultiplier = parseFloat(e.target.value)
+    globalSpeedMultiplier = e.target.valueAsNumber
     document.getElementById('globalSpeedValue').textContent =
       globalSpeedMultiplier.toFixed(1) + 'x'
   })
 }
 
 function setupEventListeners () {
+  // Keep Space available after a pointer click, while preserving Tab focus.
+  document.getElementById('mainPanel').addEventListener('click', e => {
+    if (e.detail > 0) e.target.closest('button')?.blur()
+  }, true)
+
   // Main control buttons
   document.getElementById('pauseBtn').addEventListener('click', togglePause)
   document.getElementById('resetBtn').addEventListener('click', resetSimulation)
 
   // View controls
   document.querySelectorAll('.view-btn').forEach(btn => {
-    btn.addEventListener('click', e => {
-      document
-        .querySelectorAll('.view-btn')
-        .forEach(b => b.classList.remove('active'))
-      e.target.classList.add('active')
-      setCameraView(e.target.dataset.view)
-    })
+    btn.addEventListener('click', () => setCameraView(btn.dataset.view))
   })
 
   // Display options
@@ -431,11 +464,14 @@ function setupEventListeners () {
     .getElementById('showTrails')
     .addEventListener('change', toggleOrbitTrails)
 
-  // Mouse controls
-  setupMouseControls()
+  setupPointerControls()
 
   // Keyboard controls
   document.addEventListener('keydown', handleKeyboard)
+
+  document.addEventListener('visibilitychange', () => clock.start())
+
+  renderer.domElement.addEventListener('webglcontextrestored', () => clock.start())
 
   // Window resize
   window.addEventListener('resize', onWindowResize)
@@ -449,108 +485,108 @@ function setupEventListeners () {
   })
 }
 
-function setupMouseControls () {
-  let dragging = false
-  let lastMouse = { x: 0, y: 0 }
+function setupPointerControls () {
+  const canvas = renderer.domElement
+  const pointer = new THREE.Vector2()
+  const raycaster = new THREE.Raycaster()
+  const bodies = [sun, ...planets.map(planet => planet.mesh)]
+  let drag = null
 
-  renderer.domElement.addEventListener('mousedown', e => {
-    dragging = true
-    lastMouse = { x: e.clientX, y: e.clientY }
-    document.body.classList.add('grabbing')
-  })
+  function bodyAt (event) {
+    const rect = canvas.getBoundingClientRect()
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+    pointer.y = 1 - ((event.clientY - rect.top) / rect.height) * 2
+    raycaster.setFromCamera(pointer, camera)
+    return raycaster.intersectObjects(bodies, false)[0]?.object
+  }
 
-  renderer.domElement.addEventListener('mousemove', e => {
-    if (dragging) {
-      const dx = e.clientX - lastMouse.x
-      const dy = e.clientY - lastMouse.y
-      const speed = 0.01
-
-      // Update spherical coordinates
-      cameraAngle -= dx * speed
-      cameraPhi = Math.max(0.1, Math.min(Math.PI - 0.1, cameraPhi - dy * speed))
-
-      // Update camera position
-      updateCameraPosition()
-
-      lastMouse = { x: e.clientX, y: e.clientY }
-    }
-
-    // Enhanced tooltip
-    updateTooltip(e)
-  })
-
-  renderer.domElement.addEventListener('mouseup', () => {
-    dragging = false
+  function endDrag () {
+    drag = null
     document.body.classList.remove('grabbing')
+  }
+
+  canvas.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0) return
+    hideTooltip()
+    canvas.setPointerCapture(e.pointerId)
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
   })
 
-  renderer.domElement.addEventListener('wheel', e => {
-    e.preventDefault()
-    const zoomSpeed = 0.1
-    const zoom = e.deltaY > 0 ? 1 + zoomSpeed : 1 - zoomSpeed
-    cameraDistance *= zoom
-    cameraDistance = Math.max(15, Math.min(100, cameraDistance))
-
-    // Update camera position using spherical coordinates
-    updateCameraPosition()
-  })
-
-  // Planet clicking
-  renderer.domElement.addEventListener('click', e => {
-    if (!dragging) {
-      const mouse = new THREE.Vector2()
-      mouse.x = (e.clientX / window.innerWidth) * 2 - 1
-      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1
-
-      const raycaster = new THREE.Raycaster()
-      raycaster.setFromCamera(mouse, camera)
-      const planetMeshes = planets.map(p => p.mesh)
-      const intersects = raycaster.intersectObjects(planetMeshes)
-
-      if (intersects.length > 0) {
-        const planet = intersects[0].object
-        showPlanetInfo(planet.userData)
-      }
+  canvas.addEventListener('pointermove', e => {
+    if (!drag) {
+      if (e.pointerType === 'mouse') updateTooltip(e, bodyAt(e))
+      return
     }
+    if (drag.id !== e.pointerId) return
+    const dx = e.clientX - drag.x
+    const dy = e.clientY - drag.y
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 4) return
+      drag.moved = true
+      document.body.classList.add('grabbing')
+      selectCameraView(null)
+    }
+    cameraAngle -= dx * 0.01
+    cameraPhi = Math.max(0.1, Math.min(Math.PI - 0.1, cameraPhi - dy * 0.01))
+    updateCameraPosition()
+    drag.x = e.clientX
+    drag.y = e.clientY
   })
+
+  canvas.addEventListener('pointerup', e => {
+    if (drag?.id !== e.pointerId) return
+    const moved = drag.moved
+    endDrag()
+    if (moved) return
+    const body = bodyAt(e)
+    if (body && body !== sun) showPlanetInfo(body.userData)
+  })
+
+  canvas.addEventListener('lostpointercapture', e => {
+    if (drag?.id === e.pointerId) endDrag()
+  })
+  window.addEventListener('blur', endDrag)
+  canvas.addEventListener('pointerleave', hideTooltip)
+
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault()
+    if (!e.deltaY) return
+    selectCameraView(null)
+    cameraDistance *= e.deltaY > 0 ? 1.1 : 0.9
+    cameraDistance = Math.max(15, Math.min(100, cameraDistance))
+    updateCameraPosition()
+  }, { passive: false })
 }
 
-function updateTooltip (e) {
-  const mouse = new THREE.Vector2()
-  mouse.x = (e.clientX / window.innerWidth) * 2 - 1
-  mouse.y = -(e.clientY / window.innerHeight) * 2 + 1
+function hideTooltip () {
+  document.getElementById('tooltip').style.display = 'none'
+}
 
-  const raycaster = new THREE.Raycaster()
-  raycaster.setFromCamera(mouse, camera)
-  const intersectObjects = [sun, ...planets.map(p => p.mesh)]
-  const intersects = raycaster.intersectObjects(intersectObjects)
-
+function updateTooltip (e, object) {
+  if (!object) return hideTooltip()
   const tooltip = document.getElementById('tooltip')
-
-  if (intersects.length > 0) {
-    const object = intersects[0].object
-    const title = object.name === 'Sun' ? 'Sun' : object.userData.name
-    const details =
-      object.name === 'Sun'
-        ? 'Our star • Diameter: 1.39 million km • Surface temp: 5,778 K'
-        : `Distance: ${object.userData.info.distance} • Day: ${object.userData.info.day}`
-
-    tooltip.querySelector('.tooltip-title').textContent = title
-    tooltip.querySelector('.tooltip-details').textContent = details
-    tooltip.style.display = 'block'
-    tooltip.style.left = e.clientX + 15 + 'px'
-    tooltip.style.top = e.clientY - 15 + 'px'
-  } else {
-    tooltip.style.display = 'none'
-  }
+  tooltip.querySelector('.tooltip-title').textContent = object.name
+  tooltip.querySelector('.tooltip-details').textContent = object === sun
+    ? 'Our star • Diameter: 1.39 million km • Surface temp: 5,778 K'
+    : `Distance: ${object.userData.info.distance} • Day: ${object.userData.info.day}`
+  tooltip.style.display = 'block'
+  const x = Math.min(e.clientX + 15, window.innerWidth - tooltip.offsetWidth - 8)
+  const y = Math.min(e.clientY + 15, window.innerHeight - tooltip.offsetHeight - 8)
+  tooltip.style.left = x + 'px'
+  tooltip.style.top = y + 'px'
 }
 
 function handleKeyboard (e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (document.getElementById('planetModal').open) return
+  if (e.code === 'Space') {
+    if (e.target.matches?.('input[type="checkbox"], button')) return
+    e.preventDefault()
+    if (!e.repeat) togglePause()
+    return
+  }
+  if (e.repeat) return
   switch (e.code) {
-    case 'Space':
-      e.preventDefault()
-      togglePause()
-      break
     case 'KeyR':
       resetSimulation()
       break
@@ -568,6 +604,7 @@ function handleKeyboard (e) {
 
 function togglePause () {
   isPaused = !isPaused
+  if (!isPaused) clock.start()
   const btn = document.getElementById('pauseBtn')
   if (isPaused) {
     btn.innerHTML =
@@ -582,11 +619,13 @@ function togglePause () {
 
 function resetSimulation () {
   planets.forEach((planet, i) => {
-    planet.speed = planet.originalSpeed
-    planet.angle = Math.random() * Math.PI * 2
-    document.getElementById(`speed-${i}`).value = planet.speed
-    document.getElementById(`display-${i}`).textContent =
-      planet.speed.toFixed(1) + 'x'
+    planet.speedMultiplier = 1
+    planet.angle = planet.initialAngle
+    planet.mesh.rotation.y = 0
+    updatePlanetPosition(planet)
+    planet.trail.geometry.setDrawRange(0, 0)
+    document.getElementById(`speed-${i}`).value = 1
+    document.getElementById(`display-${i}`).textContent = '1.0x'
   })
 
   globalSpeedMultiplier = 1.0
@@ -594,15 +633,23 @@ function resetSimulation () {
   document.getElementById('globalSpeedValue').textContent = '1.0x'
 
   simulationTime = 0
+  sun.rotation.y = 0
+  clock.start()
+}
 
-  // Clear orbit trails
-  orbitTrails.forEach(trail => {
-    trail.positions = []
-    trail.trail.geometry.setFromPoints([])
+function selectCameraView (view) {
+  hideTooltip()
+  if (cameraAnimation !== null) {
+    cancelAnimationFrame(cameraAnimation)
+    cameraAnimation = null
+  }
+  document.querySelectorAll('.view-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.view === view)
   })
 }
 
 function setCameraView (view) {
+  selectCameraView(view)
   const duration = 1000 // Animation duration in ms
   let targetDistance, targetAngle, targetPhi
 
@@ -627,25 +674,25 @@ function setCameraView (view) {
   const startDistance = cameraDistance
   const startAngle = cameraAngle
   const startPhi = cameraPhi
+  const turn = targetAngle - startAngle
+  const shortestTurn = Math.atan2(Math.sin(turn), Math.cos(turn))
 
   // Smooth camera transition
-  const startTime = Date.now()
+  const startTime = performance.now()
   function animateCamera () {
-    const elapsed = Date.now() - startTime
+    const elapsed = performance.now() - startTime
     const progress = Math.min(elapsed / duration, 1)
     const eased = easeInOutCubic(progress)
 
     // Interpolate spherical coordinates
     cameraDistance = startDistance + (targetDistance - startDistance) * eased
-    cameraAngle = startAngle + (targetAngle - startAngle) * eased
+    cameraAngle = startAngle + shortestTurn * eased
     cameraPhi = startPhi + (targetPhi - startPhi) * eased
 
     // Update camera position using spherical coordinates
     updateCameraPosition()
 
-    if (progress < 1) {
-      requestAnimationFrame(animateCamera)
-    }
+    cameraAnimation = progress < 1 ? requestAnimationFrame(animateCamera) : null
   }
   animateCamera()
 }
@@ -664,16 +711,15 @@ function toggleOrbitLines () {
 }
 
 function togglePlanetNames () {
-  const show = document.getElementById('showNames').checked
-  planetLabels.forEach(label => {
-    label.visible = show
-  })
+  planetLabels.hidden = !document.getElementById('showNames').checked
 }
 
 function toggleOrbitTrails () {
   const show = document.getElementById('showTrails').checked
-  orbitTrails.forEach(trail => {
-    trail.trail.visible = show
+  planets.forEach(({ trail }) => {
+    trail.visible = show
+    // Start a fresh segment after any gap in recording.
+    trail.geometry.setDrawRange(0, 0)
   })
 }
 
@@ -682,43 +728,41 @@ function showPlanetInfo (planetData) {
   const title = document.getElementById('modalTitle')
   const body = document.getElementById('modalBody')
 
-  title.textContent = planetData.name
+  const { name, info, color } = planetData
+  const hexColor = '#' + color.toString(16).padStart(6, '0')
+  title.textContent = name
   body.innerHTML = `
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
-            <div>
-                <strong>Diameter:</strong> ${planetData.info.diameter}<br>
-                <strong>Distance from Sun:</strong> ${
-                  planetData.info.distance
-                }<br>
-                <strong>Day Length:</strong> ${planetData.info.day}
-            </div>
-            <div>
-                <strong>Year Length:</strong> ${planetData.info.year}<br>
-                <strong>Moons:</strong> ${planetData.info.moons}<br>
-                <strong>Color:</strong> <span style="color: #${planetData.color
-                  .toString(16)
-                  .padStart(6, '0')}">#${planetData.color
-    .toString(16)
-    .padStart(6, '0')}</span>
-            </div>
-        </div>
-        <div style="margin-top: 20px;">
-            <strong>Interesting Facts:</strong><br>
-            ${planetData.info.facts}
-        </div>
-    `
+    <div class="planet-facts">
+      <div>
+        <strong>Diameter:</strong> ${info.diameter}<br>
+        <strong>Distance:</strong> ${info.distance}<br>
+        <strong>Day Length:</strong> ${info.day}
+      </div>
+      <div>
+        <strong>Year Length:</strong> ${info.year}<br>
+        <strong>Moons:</strong> ${info.moons}<br>
+        <strong>Color:</strong> <span style="color: ${hexColor}">${hexColor}</span>
+      </div>
+    </div>
+    <div style="margin-top: 20px;">
+      <strong>Interesting Facts:</strong><br>
+      ${info.facts}
+    </div>
+  `
 
-  modal.style.display = 'block'
+  hideTooltip()
+  modal.showModal()
+  modal.scrollTop = 0
 
   // Update info panel
   document.getElementById('infoPanel').innerHTML = `
-        <strong>${planetData.name}</strong><br>
-        ${planetData.info.facts}
-    `
+    <strong>${name}</strong><br>
+    ${info.facts}
+  `
 }
 
 function closePlanetModal () {
-  document.getElementById('planetModal').style.display = 'none'
+  document.getElementById('planetModal').close()
 }
 
 function updateStats () {
@@ -736,58 +780,47 @@ function updateStats () {
     Math.floor(simulationTime) + 's'
 }
 
-function updateOrbitTrails () {
-  if (!document.getElementById('showTrails').checked) return
-
-  planets.forEach((planet, index) => {
-    const trail = orbitTrails[index]
-    const pos = planet.mesh.position.clone()
-
-    trail.positions.push(pos)
-
-    // Limit trail length
-    if (trail.positions.length > 200) {
-      trail.positions.shift()
-    }
-
-    // Update trail geometry
-    if (trail.positions.length > 1) {
-      trail.trail.geometry.setFromPoints(trail.positions)
-    }
-  })
+function updateOrbitTrail (planet) {
+  const geometry = planet.trail.geometry
+  const positions = geometry.getAttribute('position')
+  let count = geometry.drawRange.count
+  if (count === positions.count) {
+    positions.array.copyWithin(0, 3)
+    count--
+  }
+  const { x, y, z } = planet.mesh.position
+  positions.setXYZ(count, x, y, z)
+  positions.needsUpdate = true
+  geometry.setDrawRange(0, count + 1)
 }
 
 function onWindowResize () {
-  camera.aspect = window.innerWidth / window.innerHeight
+  const { clientWidth: width, clientHeight: height } = renderer.domElement
+  camera.aspect = width / height
+  camera.zoom = Math.min(1, camera.aspect)
   camera.updateProjectionMatrix()
-  renderer.setSize(window.innerWidth, window.innerHeight)
+  renderer.setSize(width, height, false)
 }
 
 function animate () {
   requestAnimationFrame(animate)
 
-  if (!isPaused) {
-    const delta = clock.getDelta()
+  const delta = clock.getDelta() * globalSpeedMultiplier
+  if (!isPaused && !document.hidden && delta > 0) {
     simulationTime += delta
-
-    // Rotate sun
     sun.rotation.y += delta * 0.5
-
-    // Update planets
-    planets.forEach((planet, index) => {
-      const effectiveSpeed = planet.speed * globalSpeedMultiplier
-      planet.angle += delta * effectiveSpeed
-
-      planet.mesh.position.x = Math.cos(planet.angle) * planet.data.distance
-      planet.mesh.position.z = Math.sin(planet.angle) * planet.data.distance
+    planets.forEach(planet => {
       planet.mesh.rotation.y += delta * 2
+      if (planet.speedMultiplier === 0) return
+      planet.angle += delta * planet.orbitRate * planet.speedMultiplier
+      updatePlanetPosition(planet)
+      if (planet.trail.visible) updateOrbitTrail(planet)
     })
-
-    updateOrbitTrails()
   }
 
   updateStats()
   renderer.render(scene, camera)
+  positionPlanetLabels()
 }
 
 // Initialize when page loads

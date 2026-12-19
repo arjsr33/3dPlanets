@@ -120,14 +120,18 @@
       </div>
     </div>
 
+    <div id="viewport">
+      <div id="planetLabels" aria-hidden="true"></div>
+    </div>
+
     <!-- Planet Info Modal -->
-    <div id="planetModal" class="modal">
+    <dialog id="planetModal" class="modal" aria-labelledby="modalTitle">
       <div class="modal-content">
-        <span class="close">&times;</span>
+        <button class="close" aria-label="Close">&times;</button>
         <h2 id="modalTitle"></h2>
         <div id="modalBody"></div>
       </div>
-    </div>
+    </dialog>
 
     <!-- Enhanced Tooltip -->
     <div id="tooltip">

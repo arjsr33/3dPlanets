@@ -8,7 +8,7 @@
       name="description"
       content="Explore our solar system with this interactive 3D simulation. Control planet speeds, zoom, and learn about celestial bodies."
     />
-    <link rel="stylesheet" href="style.css?v=2" />
+    <link rel="stylesheet" href="style.css?v=3" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -90,11 +90,20 @@
           />
           <span id="globalSpeedValue">1.0x</span>
         </div>
+        <div class="scale-control">
+          <label for="orbitScale">Orbit spacing</label>
+          <select id="orbitScale">
+            <option value="compact">Compact</option>
+            <option value="au">True distances</option>
+          </select>
+        </div>
+        <p class="scale-note">1× advances one day per second. Bodies are enlarged for visibility.</p>
       </div>
 
       <!-- Planet Controls -->
       <div class="control-section">
         <div class="section-title">Planet Controls</div>
+        <p class="control-hint">Select a planet to zoom in.</p>
         <div id="planetControls"></div>
       </div>
 
@@ -134,13 +143,32 @@
       <div class="control-section">
         <div class="section-title">Information</div>
         <div id="infoPanel" class="info-content">
-          <p>Click on a planet to learn more about it!</p>
+          <p>Select a planet for a close-up, then drag to rotate it.</p>
         </div>
+      </div>
+      <div class="sources">
+        Orbits from <a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html" target="_blank" rel="noopener">NASA JPL</a>.
+        Maps by <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>
+        (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), resized and compressed.
       </div>
     </div>
 
     <div id="viewport">
-      <div id="planetLabels" aria-hidden="true"></div>
+      <div id="planetLabels"></div>
+      <div id="planetView" hidden>
+        <div class="planet-caption">
+          <strong id="focusName" aria-live="polite"></strong>
+          <span id="textureStatus" role="status"></span>
+          <span>Drag to rotate · Scroll or pinch to zoom</span>
+        </div>
+        <div class="planet-tools" role="group" aria-label="Planet view">
+          <button id="backToSystem" title="Back to solar system (Esc)">← System</button>
+          <button id="planetDetails">Info</button>
+          <button id="spinPlanet" aria-pressed="false">Auto spin</button>
+          <button id="zoomOut" aria-label="Zoom out">−</button>
+          <button id="zoomIn" aria-label="Zoom in">+</button>
+        </div>
+      </div>
     </div>
 
     <!-- Planet Info Modal -->
@@ -167,20 +195,22 @@
         <span id="fpsCounter">60</span>
       </div>
       <div class="stat-item">
-        <span class="stat-label">Time:</span>
-        <span id="timeCounter">0</span>
+        <span class="stat-label">Elapsed:</span>
+        <span id="timeCounter">0 d</span>
       </div>
     </div>
 
     <!-- Instructions -->
     <div id="instructions">
       <div class="instruction-item">🖱️ Drag to rotate camera</div>
-      <div class="instruction-item">🎯 Click planets for info</div>
+      <div class="instruction-item">🎯 Select a planet to zoom in</div>
       <div class="instruction-item">⚡ Scroll to zoom</div>
       <div class="instruction-item">⌨️ Press SPACE to pause</div>
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="script.js?v=2"></script>
+    <script src="orbits.js?v=3"></script>
+    <script src="surfaces.js?v=3"></script>
+    <script src="script.js?v=3"></script>
   </body>
 </html>

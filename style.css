@@ -8,7 +8,7 @@ body {
   display: flex;
   height: 100vh;
   height: 100dvh;
-  background: radial-gradient(ellipse at center, #1a1a2e 0%, #0f0f23 100%);
+  background: radial-gradient(ellipse at 56% 52%, #101629, #03050d 86%);
   color: #e0e0e0;
   font-family: 'Orbitron', monospace;
   overflow: hidden;
@@ -29,14 +29,21 @@ body {
   pointer-events: none;
 }
 
-#planetLabels span {
+#planetLabels button {
   position: absolute;
   top: 0;
   left: 0;
-  font-size: 10px;
-  line-height: 16px;
+  background: none;
+  border: none;
+  pointer-events: auto;
+  cursor: zoom-in;
+  font: 500 10px/16px 'Orbitron', monospace;
   color: #fff;
   text-shadow: 0 1px 3px #000, 0 0 4px #000;
+}
+
+#planetLabels button:hover {
+  color: #64c8ff;
 }
 
 canvas {
@@ -198,6 +205,7 @@ body.grabbing canvas {
 }
 
 #displayControls button,
+.planet-tools button,
 #fullscreenMessage {
   padding: 0 12px;
   border: 1px solid rgba(100, 200, 255, 0.35);
@@ -207,7 +215,8 @@ body.grabbing canvas {
   font: 600 11px 'Orbitron', monospace;
 }
 
-#displayControls button {
+#displayControls button,
+.planet-tools button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -217,7 +226,9 @@ body.grabbing canvas {
 }
 
 #displayControls button:hover,
-#displayControls button:focus-visible {
+#displayControls button:focus-visible,
+.planet-tools button:hover,
+.planet-tools button[aria-pressed='true'] {
   background: #273950;
   color: white;
   border-color: #64c8ff;
@@ -238,10 +249,83 @@ body.grabbing canvas {
 }
 
 body.controls-hidden :is(#mainPanel, #stats, #instructions),
+body.inspecting :is(#stats, #instructions, #planetLabels),
 #fullscreenBtn:not(.active) .shrink,
 #fullscreenBtn.active .expand,
 #fullscreenMessage:empty {
   display: none;
+}
+
+body.controls-hidden:not(.awake) :is(#displayControls, #planetView):not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms;
+}
+
+body.controls-hidden:not(.awake) {
+  cursor: none;
+}
+
+body.controls-hidden:not(.awake) canvas {
+  cursor: none;
+}
+
+#planetView {
+  position: absolute;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 470px);
+  z-index: 10;
+  text-align: center;
+}
+
+.planet-caption {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+  color: #bdcde1;
+  text-shadow: 0 1px 5px #000;
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+.planet-caption strong {
+  font: 700 16px 'Orbitron', monospace;
+  color: white;
+}
+
+#textureStatus:empty {
+  display: none;
+}
+
+.planet-tools {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+
+.planet-tools button {
+  padding: 0 10px;
+  min-width: 42px;
+}
+
+#zoomIn,
+#zoomOut {
+  font-size: 18px;
+}
+
+@media (max-width: 760px), (max-height: 500px) {
+  .planet-tools button {
+    font-size: 10px;
+    padding: 0 6px;
+    min-width: 36px;
+  }
+  .planet-caption {
+    font-size: 11px;
+  }
 }
 
 #fullscreenMessage {
@@ -433,6 +517,34 @@ body.controls-hidden :is(#mainPanel, #stats, #instructions),
 }
 
 /* Planet Controls */
+.scale-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 12px;
+  color: #64c8ff;
+}
+
+.scale-control select {
+  background: #141e34;
+  color: #def2ff;
+  border: 1px solid #455572;
+  border-radius: 6px;
+  padding: 6px;
+  font-size: 13px;
+}
+
+.scale-note, .control-hint, .sources {
+  font: 13px/1.4 system-ui, sans-serif;
+  color: #bec9dc;
+}
+
+.scale-note { margin-top: 8px; }
+.control-hint { margin: -5px 0 12px; }
+.sources a { color: #83d4fc; }
+
 .planet-control {
   display: flex;
   align-items: center;
@@ -463,16 +575,22 @@ body.controls-hidden :is(#mainPanel, #stats, #instructions),
 }
 
 .planet-color {
-  width: 14px;
-  height: 14px;
+  width: 21px;
+  height: 21px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.3);
+  background-position: center;
+  background-size: cover;
+  box-shadow: inset -4px -2px 6px rgba(0, 0, 0, 0.72);
   transition: all 0.3s ease;
 }
 
 .planet-control:hover .planet-color {
   border-color: rgba(100, 200, 255, 0.6);
   box-shadow: 0 0 10px rgba(100, 200, 255, 0.3);
+}
+
+.planet-info[aria-pressed='true'] .planet-name {
+  color: #83d4fc;
 }
 
 .planet-name {

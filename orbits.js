@@ -45,8 +45,16 @@ const Orbits = (() => {
     const [base, rates] = elements[name]
     const [a, e, tilt, longitude, perihelion, node] =
       base.map((value, i) => value + centuries * rates[i])
+    return fromElements({
+      a, e, tilt, node, argument: perihelion - node, mean: longitude - perihelion,
+      period: 360 * 36525 / (rates[3] - rates[4])
+    })
+  }
+
+  function fromElements ({ a, e, tilt, node, argument, mean, period, epochJD }, timestamp) {
+    const elapsed = epochJD ? timestamp / 86400000 + 2440587.5 - epochJD : 0
     const i = tilt * radians
-    const w = (perihelion - node) * radians
+    const w = argument * radians
     const n = node * radians
     const { sin, cos } = Math
 
@@ -66,13 +74,15 @@ const Orbits = (() => {
 
     // Advance the mean anomaly uniformly. Kepler's equation supplies the
     // faster motion at perihelion and slower motion at aphelion.
-    const initial = ((longitude - perihelion) * radians) % tau
-    const motion = (rates[3] - rates[4]) * radians / 36525
+    const motion = tau / period
+    const initial = (mean * radians + elapsed * motion) % tau
     function position (days, axis = a) {
-      const mean = (initial + days * motion) % tau
-      let anomaly = mean
-      for (let step = 0; step < 8; step++) {
-        const change = (anomaly - e * sin(anomaly) - mean) / (1 - e * cos(anomaly))
+      const phase = (initial + days * motion) % tau
+      // Start high-eccentricity solves at the far end of the ellipse.
+      const target = Math.atan2(sin(phase), cos(phase))
+      let anomaly = e < 0.8 ? target : Math.sign(target) * Math.PI
+      for (let step = 0; step < 16; step++) {
+        const change = (anomaly - e * sin(anomaly) - target) / (1 - e * cos(anomaly))
         anomaly -= change
         if (Math.abs(change) < 1e-12) break
       }
@@ -82,7 +92,7 @@ const Orbits = (() => {
     return { a, e, tilt, node, period: tau / motion, point, position }
   }
 
-  return { atDate }
+  return { atDate, fromElements }
 })()
 
 if (typeof module !== 'undefined') module.exports = Orbits

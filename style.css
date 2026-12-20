@@ -42,6 +42,19 @@ body {
   text-shadow: 0 1px 3px #000, 0 0 4px #000;
 }
 
+#planetLabels button::before {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  height: var(--leader);
+  width: 1px;
+  background: currentColor;
+  opacity: 0.45;
+  pointer-events: none;
+}
+#planetLabels button.below::before { top: auto; bottom: 100%; }
+
 #planetLabels button:hover {
   color: #64c8ff;
 }
@@ -195,6 +208,47 @@ body.grabbing canvas {
 }
 
 /* Screen controls stay reachable when the other panels are hidden. */
+#beltLegend {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  display: flex;
+  gap: 12px;
+}
+#beltLegend button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  cursor: pointer;
+  color: #cdd6e5;
+  border: 0;
+  background: transparent;
+  font: 500 13px system-ui, sans-serif;
+  text-shadow: 0 1px 4px #020913;
+}
+#beltLegend button::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d8b797;
+}
+#beltLegend [data-layer='showTrojans']::before { background: #ffcc7f; }
+#beltLegend [data-layer='showKuiperBelt']::before { background: #85b9e5; }
+#beltLegend button[aria-pressed='false'] { opacity: 0.6; text-decoration: line-through; }
+#beltLegend button:hover { color: white; }
+:is(.moon-system, .controls-hidden, .inspecting) #beltLegend { display: none; }
+@media (max-width: 1040px) {
+  #beltLegend {
+    top: auto;
+    bottom: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  #beltLegend button { font-size: 12px; }
+}
 #displayControls {
   position: absolute;
   top: 20px;
@@ -256,7 +310,7 @@ body.inspecting :is(#stats, #instructions, #planetLabels),
   display: none;
 }
 
-body.controls-hidden:not(.awake) :is(#displayControls, #planetView):not(:focus-within) {
+body.controls-hidden:not(.awake) :is(#displayControls, #planetView, #systemView):not(:focus-within) {
   opacity: 0;
   pointer-events: none;
   transition: opacity 180ms;
@@ -270,12 +324,13 @@ body.controls-hidden:not(.awake) canvas {
   cursor: none;
 }
 
+#systemView,
 #planetView {
   position: absolute;
   bottom: max(12px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  width: min(100%, 470px);
+  width: min(100%, 510px);
   z-index: 10;
   text-align: center;
 }
@@ -303,6 +358,7 @@ body.controls-hidden:not(.awake) canvas {
 
 .planet-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   justify-content: center;
 }
@@ -527,6 +583,7 @@ body.controls-hidden:not(.awake) canvas {
   color: #64c8ff;
 }
 
+#datePicker, #bodyGroup, #searchBodies,
 .scale-control select {
   background: #141e34;
   color: #def2ff;
@@ -542,7 +599,67 @@ body.controls-hidden:not(.awake) canvas {
 }
 
 .scale-note { margin-top: 8px; }
-.control-hint { margin: -5px 0 12px; }
+.control-hint { margin: 8px 0 12px; }
+#datePicker {
+  min-width: 0;
+  flex: 1;
+  color-scheme: dark;
+  padding: 5px 2px;
+}
+#searchBodies, #bodyGroup {
+  width: 100%;
+  min-height: 35px;
+  color-scheme: dark;
+}
+#searchBodies { margin-bottom: 8px; }
+#dateForm button, .moon-btn {
+  padding: 6px;
+  background: #1c3555;
+  border: 1px solid #395979;
+  border-radius: 6px;
+  color: #a2deff;
+  font: 600 12px/1.3 system-ui, sans-serif;
+  cursor: pointer;
+}
+#dateForm button:hover, .moon-btn:hover { background: #285071; }
+#planetLabels .small-name { color: #ffca8a; }
+#planetLabels .world-name { color: #9ee2ff; }
+#surfaceType { color: #a6defa; }
+#surfaceType:empty, .moon-system #instructions, .moon-system #layers,
+.planet-control[hidden], .planet-tools button[hidden] { display: none; }
+#systemTitle {
+  font-size: 13px;
+  align-self: center;
+  margin-left: 8px;
+  color: #def2ff;
+  text-shadow: 0 0 6px black;
+}
+.stat-item { gap: 14px; }
+#emptyResults, .object-kind, #resultCount {
+  font: 12px system-ui, sans-serif;
+  color: #b0cce4;
+}
+#resultCount { float: right; }
+#emptyResults { text-align: center; }
+.object-kind { margin-left: auto; }
+#planetControls .planet-control {
+  gap: 5px;
+  padding: 7px 6px;
+  margin-bottom: 7px;
+  flex-wrap: wrap;
+}
+.planet-info { min-height: 32px; }
+.speed-controls { flex: 1; justify-content: flex-end; }
+#planetControls .speed-slider { width: 100%; max-width: 80px; }
+#planetControls .planet-name { min-width: 0; }
+#planetControls .planet-info { gap: 6px; }
+#planetControls .speed-value { min-width: 32px; }
+#modalBody a { color: #a5dbff; }
+#modalBody p { margin: 16px 0; }
+@media (max-width: 360px) {
+  .planet-tools { gap: 3px; }
+  .planet-tools button { font-size: 9px; padding: 0 4px; min-width: 32px; }
+}
 .sources a { color: #83d4fc; }
 
 .planet-control {
@@ -644,7 +761,8 @@ body.controls-hidden:not(.awake) canvas {
 
 /* View Controls */
 .view-controls {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
   margin-top: 10px;
 }

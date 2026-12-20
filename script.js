@@ -1,6 +1,14 @@
 // Enhanced Solar System Simulator
 let scene, camera, renderer, sun, clock
-let planets = []
+const planets = []
+const bodies = []
+let solarBodies, activeBodies, debris
+let systemHost = null
+const datePicker = document.getElementById('datePicker')
+const searchBodies = document.getElementById('searchBodies')
+const bodyGroup = document.getElementById('bodyGroup')
+const layerButtons = document.querySelectorAll('#beltLegend button')
+let pendingDate = false
 let isPaused = false
 let globalSpeedMultiplier = 1.0
 let cameraAngle = 0.5 // Horizontal rotation angle
@@ -12,8 +20,10 @@ const planetLabels = document.getElementById('planetLabels')
 let frameCount = 0
 let lastFpsTime = 0
 let currentFps = 60
+let lastDay
 let simulationTime = 0 // Earth days at one day per second
-const epoch = Date.now()
+const initialEpoch = Date.now()
+let epoch = initialEpoch
 const radians = Math.PI / 180
 let inspection = null
 
@@ -162,6 +172,7 @@ function init () {
 
   sun = Surfaces.createSun()
   scene.add(sun)
+  debris = createDebris(scene, renderer.getPixelRatio())
   createPlanets()
   createStarField()
   setupControls()
@@ -217,11 +228,13 @@ function hideLoadingScreen () {
 }
 
 function createPlanets () {
-  planetData.forEach(data => {
+  const records = [...planetData, ...Catalog]
+  records.forEach(data => {
     const mesh = Surfaces.create(data)
-    const orbit = Orbits.atDate(data.name, epoch)
+    const minor = ['Asteroid', 'Comet'].includes(data.type)
     const path = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({
-      color: 0x8496ba, transparent: true, opacity: 0.4, depthWrite: false
+      color: minor ? data.color : 0x8496ba, transparent: true,
+      opacity: data.type === 'Dwarf planet' ? 0.21 : 0.4, depthWrite: false
     }))
     const trailGeometry = new THREE.BufferGeometry()
     const positions = new THREE.BufferAttribute(new Float32Array(trailLength * 3), 3)
@@ -237,59 +250,132 @@ function createPlanets () {
     label.textContent = data.name
     label.title = 'Zoom in on ' + data.name
     planetLabels.appendChild(label)
-    const state = { mesh, data, orbit, path, trail, label, days: 0, speedMultiplier: 1 }
-    planets.push(state)
+    const state = { mesh, data, minor, path, trail, label, days: 0, speedMultiplier: 1 }
+    if (data.type === 'Comet') {
+      state.tail = createCometTail()
+      scene.add(state.tail)
+    }
+    if (data.type) label.className = minor ? 'small-name' : 'world-name'
+    else planets.push(state)
+    bodies.push(state)
     label.addEventListener('click', () => inspectPlanet(state))
     label.addEventListener('wheel', e => {
       if (e.deltaY < 0) inspectPlanet(state)
       else if (e.deltaY > 0) zoomBy(1 / 1.13)
     })
-    // Incline the spin axis relative to the orbital plane.
+  })
+  solarBodies = bodies.filter(body => !body.data.parent)
+  solarBodies.forEach(host => {
+    host.moons = bodies.filter(body => body.data.parent === host.data.name)
+    host.moons.forEach(moon => { moon.host = host })
+  })
+  activeBodies = solarBodies
+  setEpoch(initialEpoch)
+}
+
+function setEpoch (timestamp) {
+  epoch = timestamp
+  simulationTime = 0
+  sun.rotation.y = 0
+  pendingDate = false
+  datePicker.value = new Date(epoch).toISOString().slice(0, 10)
+  bodies.forEach(state => {
+    const { data } = state
+    state.days = 0
+    const orbit = data.elements
+      ? Orbits.fromElements(data.elements, epoch)
+      : Orbits.atDate(data.name, epoch)
+    state.orbit = orbit
     state.axisRotation = new THREE.Quaternion()
       .setFromAxisAngle(new THREE.Vector3(0, 1, 0), orbit.node * radians)
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), orbit.tilt * radians))
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), data.obliquity * radians))
   })
   setOrbitScale()
+  clock.start()
 }
 
 function setOrbitScale () {
   const compact = document.getElementById('orbitScale').value === 'compact'
   sun.scale.setScalar(compact ? 1.8 : 0.15)
-  planets.forEach(planet => {
+  const moons = systemHost?.moons
+  const kmScale = moons && 30 / Math.max(...moons.map(({ orbit }) => orbit.a * (1 + orbit.e)))
+  activeBodies.forEach((planet, index) => {
     const { orbit, data, mesh, path, trail } = planet
-    planet.axis = compact ? data.compactAxis : orbit.a
-    planet.radius = compact ? data.displayRadius : data.displayRadius * Math.min(0.5, orbit.a * 0.1)
-    mesh.scale.set(1, data.polar / data.equatorial, 1).multiplyScalar(planet.radius)
-    const points = Array.from({ length: 512 }, (_, j) =>
-      new THREE.Vector3().fromArray(orbit.point(2 * Math.PI * j / 512, planet.axis)))
-    path.geometry.dispose()
-    path.geometry = new THREE.BufferGeometry().setFromPoints(points)
+    if (planet === systemHost) {
+      planet.axis = 0
+      const radiusKm = data.diameter ? data.diameter / 2 : data.equatorial
+      const limit = moons[0].orbit.a * kmScale * (data.name === 'Saturn' ? 0.35 : 0.7)
+      planet.radius = compact ? 2.6 : Math.min(2.6, radiusKm * kmScale * 2, limit)
+    } else if (planet.host) {
+      const compactAxis = moons.length === 1 ? 16 : 8 + 21 * (index - 1) / (moons.length - 1)
+      planet.axis = compact ? compactAxis : orbit.a * kmScale
+      planet.radius = compact ? data.displayRadius : Math.min(data.displayRadius, planet.axis * 0.048)
+    } else {
+      planet.axis = compact ? data.compactAxis : orbit.a
+      planet.radius = compact ? data.displayRadius : data.displayRadius * Math.min(0.5, orbit.a * 0.1)
+    }
+    mesh.material.uniforms.localSystem.value = !!systemHost
+    mesh.scale.set(1, data.polar / data.equatorial, data.depth ?? 1).multiplyScalar(planet.radius)
+    if (planet !== systemHost) {
+      const points = Array.from({ length: 512 }, (_, j) =>
+        new THREE.Vector3().fromArray(orbit.point(2 * Math.PI * j / 512, planet.axis)))
+      path.geometry.dispose()
+      path.geometry = new THREE.BufferGeometry().setFromPoints(points)
+    }
     trail.geometry.setDrawRange(0, 0)
     updatePlanetPosition(planet)
   })
-  if (!inspection) cameraDistance = 56
+  if (!inspection) cameraDistance = systemHost ? 46 : 56
   updateCameraPosition()
   updateVisibility()
 }
 
+const tailAxis = new THREE.Vector3(0, -1, 0)
 function updatePlanetPosition (planet) {
-  const { mesh, orbit, days, axis, data } = planet
-  mesh.position.fromArray(orbit.position(days, axis))
+  const { mesh, orbit, days, axis, data, tail } = planet
+  if (planet === systemHost) mesh.position.set(0, 0, 0)
+  else mesh.position.fromArray(orbit.position(days, axis))
+  if (tail) {
+    const au = mesh.position.length() * orbit.a / axis
+    const length = Math.max(0, 3.5 - au) * planet.radius * 9
+    tail.position.copy(mesh.position)
+    tail.quaternion.setFromUnitVectors(tailAxis, mesh.position.clone().normalize())
+    tail.scale.set(length * 0.26, length, length * 0.26)
+    tail.visible = mesh.visible && !inspection && length > 0
+  }
   if (inspection?.planet !== planet) {
-    mesh.quaternion.copy(planet.axisRotation)
-    mesh.rotateY(2 * Math.PI * (days * 24 / data.spinHours % 1))
+    if (planet === systemHost) mesh.quaternion.identity()
+    else mesh.quaternion.copy(planet.axisRotation)
+    if (data.spinHours) mesh.rotateY(2 * Math.PI * (days * 24 / data.spinHours % 1))
+    else if (planet.host) mesh.rotateY(2 * Math.PI * (days / orbit.period % 1))
   }
 }
 
 function updateVisibility () {
   const showOrbits = document.getElementById('showOrbits').checked
   const showTrails = document.getElementById('showTrails').checked
-  sun.visible = !inspection
-  planets.forEach(planet => {
-    planet.mesh.visible = !inspection || inspection.planet === planet
-    planet.path.visible = !inspection && showOrbits
-    planet.trail.visible = !inspection && showTrails
+  const dwarfs = document.getElementById('showDwarfs').checked
+  const minor = document.getElementById('showMinor').checked
+  const extra = document.getElementById('minorLabels').checked
+  sun.visible = !systemHost && !inspection
+  layerButtons.forEach(button => {
+    button.setAttribute('aria-pressed', String(document.getElementById(button.dataset.layer).checked))
+  })
+  debris.show(sun.visible, document.getElementById('orbitScale').value === 'compact')
+  document.getElementById('systemView').hidden = !systemHost || !!inspection
+  bodies.forEach(planet => {
+    const enabled = systemHost || (planet.minor ? minor : planet.data.type !== 'Dwarf planet' || dwarfs)
+    const visible = !inspection && activeBodies.includes(planet) && !!enabled
+    const showPath = visible && planet !== systemHost
+    const named = !planet.minor || extra || bodyGroup.value === planet.data.type
+    planet.mesh.visible = visible || inspection?.planet === planet
+    planet.path.visible = showPath && showOrbits && named
+    planet.trail.visible = showPath && showTrails && named
+    if (!planet.trail.visible) planet.trail.geometry.setDrawRange(0, 0)
+    if (planet.tail) planet.tail.visible = visible && planet.tail.scale.y > 0
+    planet.named = visible && named
+    planet.label.hidden = !planet.named
   })
 }
 
@@ -300,11 +386,12 @@ function positionPlanetLabels () {
   const focalLength = height * camera.projectionMatrix.elements[5] / 2
   const point = new THREE.Vector3()
   const sunRadius = sun.scale.x * focalLength / cameraDistance
-  const occupied = [{ x: width / 2, y: height / 2, w: sunRadius, h: sunRadius }]
+  const occupied = systemHost ? [] : [{ x: width / 2, y: height / 2, w: sunRadius, h: sunRadius }]
   const visible = []
 
   // Reserve the projected disks before placing names around them.
-  planets.forEach(({ mesh, radius: bodyRadius, label }) => {
+  activeBodies.forEach(({ mesh, radius: bodyRadius, label, named }) => {
+    if (!named) return
     point.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse)
     const radius = bodyRadius * focalLength / -point.z
     point.applyMatrix4(camera.projectionMatrix)
@@ -318,18 +405,23 @@ function positionPlanetLabels () {
   })
 
   visible.forEach(({ x, y, radius, label }) => {
-    const halfWidth = label.textContent.length * 4 + 2
+    const halfWidth = label.textContent.length * 4 + 3
     x = Math.max(halfWidth, Math.min(width - halfWidth, x))
-    // Try the nearest free row above or below, including in side view.
-    for (let offset = Math.ceil(radius) + 10; offset < height; offset += 16) {
-      for (const row of [y - offset, y + offset]) {
-        if (row < 8 || row > height - 8) continue
+    // Favor a nearby side label over a long line across neighboring disks.
+    for (let gap = Math.ceil(radius) + 10; gap < height; gap += 16) {
+      const side = gap + halfWidth - 5
+      const slots = [[x, y - gap], [x, y + gap]]
+      if (gap < radius + 16) slots.push([x - side, y], [x + side, y])
+      for (const [column, row] of slots) {
+        if (row < 8 || row > height - 8 || column < halfWidth || column > width - halfWidth) continue
         if (occupied.some(box =>
-          Math.abs(box.x - x) < box.w + halfWidth && Math.abs(box.y - row) < box.h + 8
+          Math.abs(box.x - column) < box.w + halfWidth && Math.abs(box.y - row) < box.h + 8
         )) continue
 
-        occupied.push({ x, y: row, w: halfWidth, h: 8 })
-        label.style.transform = `translate(${x}px, ${row}px) translate(-50%, -50%)`
+        occupied.push({ x: column, y: row, w: halfWidth, h: 8 })
+        label.style.setProperty('--leader', Math.max(0, gap - radius - 10) + 'px')
+        label.classList.toggle('below', row > y)
+        label.style.transform = `translate(${column}px, ${row}px) translate(-50%, -50%)`
         return
       }
     }
@@ -374,38 +466,126 @@ function createStarField () {
   scene.add(new THREE.Points(starsGeo, starsMat))
 }
 
+function browseCatalog () {
+  const term = searchBodies.value.trim().toLowerCase()
+  const group = bodyGroup.value
+  let count = 0
+  const aliases = { Halley: '1p', '67P': 'churyumov gerasimenko', Moon: 'luna' }
+  for (const { row, data } of bodies) {
+    const type = data.type || 'Planet'
+    const text = [data.name, type, data.parent, aliases[data.name]].join(' ').toLowerCase()
+    row.hidden = term ? !text.includes(term) : ![type, data.parent, 'all'].includes(group)
+    if (!row.hidden) count++
+  }
+  document.getElementById('resultCount').textContent = count
+  document.getElementById('emptyResults').hidden = count > 0
+  updateVisibility()
+}
+
+function switchSystem (host) {
+  returnToSystem()
+  selectCameraView('default')
+  systemHost = host
+  activeBodies = host ? [host, ...host.moons] : solarBodies
+  cameraAngle = 0.5
+  cameraPhi = Math.PI / 3
+  document.body.classList.toggle('moon-system', !!host)
+  if (host) {
+    const count = host.moons.length
+    document.getElementById('systemTitle').textContent =
+      host.data.name + ' · ' + count + (count === 1 ? ' moon' : ' moons')
+  }
+  setOrbitScale()
+}
+
+function browseSystem (host) {
+  switchSystem(host)
+  searchBodies.value = ''
+  bodyGroup.value = host ? host.data.name : 'Planet'
+  browseCatalog()
+  document.getElementById('infoPanel').textContent = host
+    ? 'Showing selected moons of ' + host.data.name + '. Drag to change the viewing angle.'
+    : 'Choose an object to explore its surface.'
+}
+
 function setupControls () {
   const container = document.getElementById('planetControls')
+  const systems = document.createElement('optgroup')
+  systems.label = 'Moons by system'
+  bodyGroup.appendChild(systems)
 
-  planets.forEach((planet, i) => {
+  bodies.forEach((planet, i) => {
+    const { data, moons } = planet
     const div = document.createElement('div')
     div.className = 'planet-control'
-    const color = planet.data.color.toString(16).padStart(6, '0')
+    planet.row = div
+    const color = data.color.toString(16).padStart(6, '0')
     div.innerHTML = `
-      <button class="planet-info" data-planet="${i}" title="Zoom in on ${planet.data.name}">
+      <button class="planet-info" data-planet="${i}" title="Zoom in on ${data.name}">
         <span class="planet-color" style="background-color: #${color}"></span>
-        <span class="planet-name">${planet.data.name}</span>
+        <span class="planet-name">${data.name}</span>
       </button>
-      <div class="speed-controls">
-        <input type="range" class="speed-slider" id="speed-${i}"
-          aria-label="${planet.data.name} orbit speed" min="0" max="5" step="0.1" value="1">
-        <div class="speed-value" id="display-${i}">1.0x</div>
-      </div>
     `
+    if (moons?.length) {
+      systems.appendChild(new Option(data.name + ' moons', data.name))
+      const button = document.createElement('button')
+      button.className = 'moon-btn'
+      button.textContent = 'Moons'
+      button.title = 'Explore the moons of ' + data.name
+      button.setAttribute('aria-label', button.title)
+      button.addEventListener('click', () => browseSystem(planet))
+      div.appendChild(button)
+    }
+    if (data.type) {
+      const label = document.createElement('span')
+      label.className = 'object-kind'
+      label.textContent = data.parent || data.type
+      div.appendChild(label)
+    } else {
+      const speed = document.createElement('div')
+      speed.className = 'speed-controls'
+      speed.innerHTML = `
+        <input type="range" class="speed-slider" id="speed-${i}"
+          aria-label="${data.name} orbit speed" min="0" max="5" step="0.1" value="1">
+        <div class="speed-value" id="display-${i}">1.0x</div>
+      `
+      speed.querySelector('input').addEventListener('input', e => {
+        planet.speedMultiplier = e.target.valueAsNumber
+        document.getElementById(`display-${i}`).textContent = planet.speedMultiplier.toFixed(1) + 'x'
+      })
+      div.appendChild(speed)
+    }
     container.appendChild(div)
-
-    // Speed slider event
-    document.getElementById(`speed-${i}`).addEventListener('input', e => {
-      planet.speedMultiplier = e.target.valueAsNumber
-      document.getElementById(`display-${i}`).textContent =
-        planet.speedMultiplier.toFixed(1) + 'x'
-    })
-
-    const icon = div.querySelector('.planet-color')
-    icon.style.backgroundImage = `url(${Surfaces.previewURL(planet.data.name)})`
+    if (!data.procedural) {
+      const icon = div.querySelector('.planet-color')
+      icon.style.backgroundImage = `url(${Surfaces.previewURL(data.name)})`
+    }
     planet.control = div.querySelector('.planet-info')
     planet.control.addEventListener('click', () => inspectPlanet(planet))
   })
+
+  searchBodies.addEventListener('input', browseCatalog)
+  bodyGroup.addEventListener('change', () => {
+    searchBodies.value = ''
+    const host = solarBodies.find(body => body.data.name === bodyGroup.value)
+    if (host) switchSystem(host)
+    else if (systemHost || inspection) switchSystem(null)
+    browseCatalog()
+  })
+  browseCatalog()
+  layerButtons.forEach(button => {
+    button.addEventListener('click', () => document.getElementById(button.dataset.layer).click())
+  })
+  datePicker.addEventListener('input', () => { pendingDate = true })
+  document.getElementById('dateForm').addEventListener('submit', e => {
+    e.preventDefault()
+    if (!isPaused) togglePause()
+    setEpoch(datePicker.valueAsNumber)
+  })
+  document.getElementById('nowBtn').addEventListener('click', () => setEpoch(Date.now()))
+  document.getElementById('layers').addEventListener('change', updateVisibility)
+  document.getElementById('backToSolar').addEventListener('click', () => browseSystem(null))
+  document.getElementById('openMoons').addEventListener('click', () => browseSystem(inspection.planet))
 
   // Global speed control
   document.getElementById('globalSpeed').addEventListener('input', e => {
@@ -540,21 +720,28 @@ function setupScreenControls () {
 function inspectPlanet (planet) {
   selectCameraView(null)
   if (inspection) returnToSystem()
-  const { name, obliquity } = planet.data
-  const longitude = { Earth: -2.24, Jupiter: -1.04, Mars: -1.5 }[name] ?? -1.57
+  if (!activeBodies.includes(planet)) switchSystem(planet.host || null)
+  const { name, obliquity, surface } = planet.data
+  // Start on the better imaged hemisphere for spacecraft mosaics with gaps.
+  const longitude = { Earth: -2.24, Jupiter: -1.04, Mars: -1.5, Pluto: 1.66, Eros: 0, Haumea: 0, '67P': 0 }[name] ?? -1.57
+  const latitude = planet.data.parent === 'Uranus' ? -1.15
+    : { Pluto: 0.37, Triton: -0.78, Charon: 0.64, Saturn: 0.4 }[name] ?? 0.12
   inspection = {
     planet,
     progress: 0,
     started: performance.now(),
     zoom: 1,
     orientation: new THREE.Quaternion().setFromEuler(new THREE.Euler(
-      name === 'Saturn' ? 0.4 : 0.12, longitude, -obliquity * radians, 'ZXY'
+      latitude, longitude, name === 'Pluto' ? 0 : -obliquity * radians, 'ZXY'
     ))
   }
   setSpin(false)
   document.body.classList.add('inspecting')
   document.getElementById('planetView').hidden = false
   document.getElementById('focusName').textContent = name
+  document.getElementById('surfaceType').textContent = surface || ''
+  document.getElementById('openMoons').hidden = !planet.moons?.length || !!systemHost
+  document.getElementById('backToSystem').title = 'Back to ' + (systemHost?.data.name || 'solar system') + ' (Esc)'
   document.getElementById('infoPanel').textContent = planet.data.info.facts
   planet.control.setAttribute('aria-pressed', 'true')
   Surfaces.inspect(planet.mesh)
@@ -607,7 +794,7 @@ function zoomBy (factor) {
   } else {
     selectCameraView(null)
     const min = document.getElementById('orbitScale').value === 'au' ? 0.6 : 4
-    cameraDistance = THREE.MathUtils.clamp(cameraDistance / factor, min, 120)
+    cameraDistance = THREE.MathUtils.clamp(cameraDistance / factor, systemHost ? Math.max(min, systemHost.radius * 1.1) : min, 255)
   }
   updateCameraPosition()
 }
@@ -616,7 +803,6 @@ function setupPointerControls () {
   const canvas = renderer.domElement
   const pointer = new THREE.Vector2()
   const raycaster = new THREE.Raycaster()
-  const bodies = [sun, ...planets.map(planet => planet.mesh)]
   let drag = null
   let pendingSelection = null
   const touches = new Map()
@@ -632,7 +818,9 @@ function setupPointerControls () {
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
     pointer.y = 1 - ((event.clientY - rect.top) / rect.height) * 2
     raycaster.setFromCamera(pointer, camera)
-    return raycaster.intersectObjects(bodies, false)[0]?.object
+    const targets = activeBodies.map(planet => planet.mesh).filter(mesh => mesh.visible)
+    if (sun.visible) targets.push(sun)
+    return raycaster.intersectObjects(targets, false)[0]?.object
   }
 
   function endDrag () {
@@ -699,7 +887,7 @@ function setupPointerControls () {
   canvas.addEventListener('click', () => {
     const body = pendingSelection
     pendingSelection = null
-    if (body && body !== sun) inspectPlanet(planets.find(planet => planet.mesh === body))
+    if (body && body !== sun) inspectPlanet(activeBodies.find(planet => planet.mesh === body))
   })
 
   canvas.addEventListener('lostpointercapture', e => {
@@ -718,7 +906,7 @@ function setupPointerControls () {
     if (!inspection && e.deltaY < 0) {
       const target = bodyAt(e)
       if (target && target !== sun) {
-        inspectPlanet(planets.find(planet => planet.mesh === target))
+        inspectPlanet(activeBodies.find(planet => planet.mesh === target))
         return
       }
     }
@@ -736,7 +924,9 @@ function updateTooltip (e, object) {
   tooltip.querySelector('.tooltip-title').textContent = object.name
   tooltip.querySelector('.tooltip-details').textContent = object === sun
     ? 'Our star • Diameter: 1.39 million km • Surface temp: 5,778 K'
-    : `Distance: ${object.userData.info.distance} • Day: ${object.userData.info.day}`
+    : object.userData.type
+      ? [object.userData.type, object.userData.parent, object.userData.info.diameter].filter(Boolean).join(' • ')
+      : `Distance: ${object.userData.info.distance} • Day: ${object.userData.info.day}`
   tooltip.style.display = 'block'
   const x = Math.min(e.clientX + 15, window.innerWidth - tooltip.offsetWidth - 8)
   const y = Math.min(e.clientY + 15, window.innerHeight - tooltip.offsetHeight - 8)
@@ -746,6 +936,7 @@ function updateTooltip (e, object) {
 
 function handleKeyboard (e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.target === searchBodies || e.target === datePicker) return
   if (document.getElementById('planetModal').open) return
   if (e.code === 'Space') {
     if (e.target.matches?.('input[type="checkbox"], button, select')) return
@@ -760,7 +951,8 @@ function handleKeyboard (e) {
   if (e.repeat) return
   switch (e.code) {
     case 'Escape':
-      returnToSystem()
+      if (inspection) returnToSystem()
+      else if (systemHost) browseSystem(null)
       break
     case 'KeyH':
       document.getElementById('toggleControls').click()
@@ -799,23 +991,16 @@ function togglePause () {
 }
 
 function resetSimulation () {
-  returnToSystem()
+  browseSystem(null)
   planets.forEach((planet, i) => {
     planet.speedMultiplier = 1
-    planet.days = 0
-    updatePlanetPosition(planet)
-    planet.trail.geometry.setDrawRange(0, 0)
     document.getElementById(`speed-${i}`).value = 1
     document.getElementById(`display-${i}`).textContent = '1.0x'
   })
-
   globalSpeedMultiplier = 1.0
   document.getElementById('globalSpeed').value = 1.0
   document.getElementById('globalSpeedValue').textContent = '1.0x'
-
-  simulationTime = 0
-  sun.rotation.y = 0
-  clock.start()
+  setEpoch(initialEpoch)
 }
 
 function selectCameraView (view) {
@@ -836,6 +1021,14 @@ function setCameraView (view) {
   let targetDistance, targetAngle, targetPhi
 
   switch (view) {
+    case 'fit': {
+      const farthest = Math.max(...activeBodies.filter(body => body.mesh.visible)
+        .map(body => body.axis * (1 + body.orbit.e) + body.radius))
+      targetDistance = Math.max(12, farthest * 1.77)
+      targetAngle = cameraAngle
+      targetPhi = cameraPhi
+      break
+    }
     case 'top':
       targetDistance = 60
       targetAngle = cameraAngle // Keep current horizontal angle
@@ -889,7 +1082,7 @@ function togglePlanetNames () {
 
 function toggleOrbitTrails () {
   updateVisibility()
-  planets.forEach(({ trail }) => {
+  activeBodies.forEach(({ trail }) => {
     // Start a fresh segment after any gap in recording.
     trail.geometry.setDrawRange(0, 0)
   })
@@ -902,26 +1095,52 @@ function showPlanetInfo ({ data, orbit }) {
 
   const { name, info, obliquity } = data
   title.textContent = name
-  body.innerHTML = `
-    <div class="planet-facts">
-      <div>
-        <strong>Diameter:</strong> ${info.diameter}<br>
-        <strong>Rotation period:</strong> ${info.day}<br>
-        <strong>Axial tilt:</strong> ${obliquity}°<br>
-        <strong>Known moons:</strong> ${info.moons}
+  if (data.elements) {
+    const distance = value => data.parent
+      ? Math.round(value).toLocaleString('en-US') + ' km'
+      : value.toFixed(3) + ' AU'
+    const center = data.parent || 'Sun'
+    const source = data.procedural ? 'Illustrative model' : name === 'Moon'
+      ? '<a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>'
+      : `<a href="https://science.nasa.gov/resource/${name.toLowerCase()}-3d-model/" target="_blank" rel="noopener">NASA VTAD</a>`
+    body.innerHTML = `
+      <div class="planet-facts">
+        <div>
+          <strong>${data.type} · orbits ${center}</strong><br>
+          Mean diameter · ${info.diameter}<br>
+          Orbital period · ${orbit.period.toLocaleString('en-US', { maximumFractionDigits: 5 })} days<br>
+          Semimajor axis · ${distance(orbit.a)}<br>
+          ${data.spinHours ? 'Rotation · ' + data.spinHours.toFixed(2) + ' hours' : ''}
+        </div>
+        <div>
+          Nearest · ${distance(orbit.a * (1 - orbit.e))}<br>
+          Farthest · ${distance(orbit.a * (1 + orbit.e))}<br>
+          Eccentricity · ${orbit.e.toFixed(5)}<br>
+          Inclination · ${orbit.tilt.toFixed(2)}° (${data.plane || 'ecliptic'})
+        </div>
       </div>
-      <div>
-        <strong>Orbital period:</strong> ${info.year}<br>
-        <strong>Semimajor axis:</strong> ${orbit.a.toFixed(4)} AU<br>
-        <strong>Eccentricity:</strong> ${orbit.e.toFixed(5)}<br>
-        <strong>Inclination:</strong> ${Math.abs(orbit.tilt).toFixed(3)}°
+      <p>${info.facts}</p>
+      <small>${data.surface} · ${source}</small>
+    `
+  } else {
+    body.innerHTML = `
+      <div class="planet-facts">
+        <div>
+          <strong>Diameter:</strong> ${info.diameter}<br>
+          <strong>Rotation period:</strong> ${info.day}<br>
+          <strong>Axial tilt:</strong> ${obliquity}°<br>
+          <strong>Known moons:</strong> ${info.moons}
+        </div>
+        <div>
+          <strong>Orbital period:</strong> ${info.year}<br>
+          <strong>Semimajor axis:</strong> ${orbit.a.toFixed(4)} AU<br>
+          <strong>Eccentricity:</strong> ${orbit.e.toFixed(5)}<br>
+          <strong>Inclination:</strong> ${Math.abs(orbit.tilt).toFixed(3)}°
+        </div>
       </div>
-    </div>
-    <div style="margin-top: 20px;">
-      <strong>Mean distance:</strong> ${info.distance}<br>
-      ${info.facts}
-    </div>
-  `
+      <p><strong>Mean distance:</strong> ${info.distance}<br>${info.facts}</p>
+    `
+  }
 
   hideTooltip()
   modal.showModal()
@@ -949,6 +1168,13 @@ function updateStats () {
     lastFpsTime = now
   }
 
+  const day = Math.floor(epoch / 86400000 + simulationTime)
+  if (day !== lastDay) {
+    lastDay = day
+    const iso = new Date(day * 86400000).toISOString().slice(0, 10)
+    document.getElementById('currentDate').textContent = iso
+    if (!pendingDate && document.activeElement !== datePicker) datePicker.value = iso
+  }
   document.getElementById('timeCounter').textContent =
     Math.floor(simulationTime) + ' d'
 }
@@ -986,14 +1212,14 @@ function animate () {
   if (!isPaused && !document.hidden && delta > 0) {
     simulationTime += delta
     sun.rotation.y += delta * 2 * Math.PI / 25
-    const recordTrails = document.getElementById('showTrails').checked
-    planets.forEach(planet => {
-      if (planet.speedMultiplier === 0) return
-      planet.days += delta * planet.speedMultiplier
+    for (const body of bodies) body.days += delta * body.speedMultiplier
+    for (const planet of activeBodies) {
+      if (planet.speedMultiplier === 0) continue
       updatePlanetPosition(planet)
-      if (recordTrails) updateOrbitTrail(planet)
-    })
+      if (planet.trail.visible) updateOrbitTrail(planet)
+    }
   }
+  if (sun.visible) debris.update((epoch - initialEpoch) / 86400000 + simulationTime, planets[4].mesh.position)
   if (inspection) updateInspection(seconds)
 
   updateStats()

@@ -1,0 +1,79 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const Catalog = require('../catalog')
+const Orbits = require('../orbits')
+
+const epoch = Date.UTC(2026, 11, 20)
+const orbitOf = name => Orbits.fromElements(Catalog.find(body => body.name === name).elements, epoch)
+
+test('catalog has unique names and the expected systems', () => {
+  assert.equal(new Set(Catalog.map(item => item.name)).size, 43)
+  for (const [type, count] of Object.entries({ Moon: 30, 'Dwarf planet': 5, Asteroid: 6, Comet: 2 })) {
+    assert.equal(Catalog.filter(item => item.type === type).length, count)
+  }
+  const moons = Catalog.filter(body => body.type === 'Moon')
+  assert.deepEqual([...new Set(moons.map(m => m.parent))],
+    ['Earth', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto'])
+})
+
+test('each object follows a closed ellipse at both display scales', () => {
+  for (const { name, elements } of Catalog) {
+    const orbit = orbitOf(name)
+    for (const axis of [elements.a, 25]) {
+      const start = orbit.position(0, axis)
+      const end = orbit.position(elements.period, axis)
+      assert.ok(Math.hypot(...end.map((n, i) => n - start[i])) < axis * 1e-9, name)
+      const near = axis * (1 - elements.e)
+      const far = axis * (1 + elements.e)
+      for (let i = -100; i <= 100; i++) {
+        const distance = Math.hypot(...orbit.position(elements.period * i / 200, axis))
+        assert.ok(distance >= near - 1e-7 && distance <= far + 1e-7, name)
+      }
+    }
+  }
+})
+
+test('Halley crosses perihelion at its SBDB epoch of passage, including retrograde motion', () => {
+  const comet = orbitOf('Halley')
+  const passage = 2446469.97362 - (epoch / 86400000 + 2440587.5)
+  assert.ok(Math.abs(Math.hypot(...comet.position(passage)) - 0.57486) < 0.00001)
+  // In the X, Z, -Y frame, the Y component of r × v is negative for retrograde motion.
+  for (const name of ['Halley', 'Triton', 'Phoebe', 'Moon', 'Io']) {
+    const orbit = orbitOf(name)
+    const [x, , z] = orbit.position(0)
+    const [x1, , z1] = orbit.position(orbit.period / 1000)
+    assert.equal(z * x1 - x * z1 < 0, orbit.tilt > 90, name)
+  }
+})
+
+test('jumping dates and advancing time yield the same small-body and moon positions', () => {
+  for (const { name, elements } of Catalog) {
+    const target = Date.UTC(2000, 0, 1, 12)
+    const jumped = Orbits.fromElements(elements, target).position(0)
+    const advanced = orbitOf(name).position((target - epoch) / 86400000)
+    assert.ok(jumped.every((value, i) => Math.abs(value - advanced[i]) < 1e-8 * elements.a), name)
+  }
+})
+
+test('maps exist and the packed NASA models have valid indices and safe zoom bounds', () => {
+  for (const body of Catalog) {
+    if (body.procedural) continue
+    const name = body.name.toLowerCase()
+    const dir = path.join(__dirname, '..', 'textures')
+    for (const folder of ['', 'preview']) {
+      assert.ok(fs.statSync(path.join(dir, folder, name + '.webp')).size > 0, name)
+    }
+    if (!body.model) continue
+    const buffer = fs.readFileSync(path.join(dir, 'shapes', name + '.bin'))
+    const count = buffer.readUInt32LE()
+    const offset = 4 + count * 20
+    assert.ok(count > 0 && offset < buffer.length && (buffer.length - offset) % 6 === 0)
+    for (let i = offset; i < buffer.length; i += 2) assert.ok(buffer.readUInt16LE(i) < count, name)
+    for (let i = 4; i < 4 + count * 12; i += 12) {
+      const radius = Math.hypot(buffer.readFloatLE(i), buffer.readFloatLE(i + 4), buffer.readFloatLE(i + 8))
+      assert.ok(radius <= 1.00001, name)
+    }
+  }
+})

@@ -8,7 +8,7 @@
       name="description"
       content="Explore our solar system with this interactive 3D simulation. Control planet speeds, zoom, and learn about celestial bodies."
     />
-    <link rel="stylesheet" href="style.css?v=3" />
+    <link rel="stylesheet" href="style.css?v=4" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -60,7 +60,7 @@
     <div id="mainPanel">
       <div class="panel-header">
         <h1>🌌 Solar System Explorer</h1>
-        <p class="subtitle">Interactive 3D Simulation</p>
+        <p class="subtitle">8 planets · 30 moons · 13 small worlds</p>
       </div>
 
       <!-- Main Controls -->
@@ -97,14 +97,29 @@
             <option value="au">True distances</option>
           </select>
         </div>
-        <p class="scale-note">1× advances one day per second. Bodies are enlarged for visibility.</p>
+        <form id="dateForm" class="scale-control">
+          <label for="datePicker">UTC</label>
+          <input id="datePicker" type="date" min="1800-01-01" max="2050-12-31" required />
+          <button type="submit">Go</button>
+          <button id="nowBtn" type="button">Now</button>
+        </form>
+        <p class="scale-note">1× advances one day per second. Bodies are enlarged. Choose a date and press Go to pause there.</p>
       </div>
 
-      <!-- Planet Controls -->
       <div class="control-section">
-        <div class="section-title">Planet Controls</div>
-        <p class="control-hint">Select a planet to zoom in.</p>
+        <div class="section-title">Explore <span id="resultCount"></span></div>
+        <input type="search" id="searchBodies" placeholder="Search all 51 objects" aria-label="Search all objects" />
+        <select id="bodyGroup" aria-label="Browse objects">
+          <option value="Planet">Planets</option>
+          <option value="Dwarf planet">Dwarf planets</option>
+          <option value="Asteroid">Asteroids</option>
+          <option value="Comet">Comets</option>
+          <option value="Moon">All moons</option>
+          <option value="all">All objects</option>
+        </select>
+        <p class="control-hint">Choose a name to zoom in or Moons to explore a system.</p>
         <div id="planetControls"></div>
+        <p id="emptyResults" hidden>No matches. Try a different name.</p>
       </div>
 
       <!-- View Controls -->
@@ -114,6 +129,7 @@
           <button class="view-btn active" data-view="default">Default</button>
           <button class="view-btn" data-view="top">Top View</button>
           <button class="view-btn" data-view="side">Side View</button>
+          <button class="view-btn" data-view="fit">Fit all</button>
         </div>
       </div>
 
@@ -129,7 +145,7 @@
           <label class="checkbox-label">
             <input type="checkbox" id="showNames" checked />
             <span class="checkmark"></span>
-            Show Planet Names
+            Show Names
           </label>
           <label class="checkbox-label">
             <input type="checkbox" id="showTrails" />
@@ -137,6 +153,19 @@
             Show Orbit Trails
           </label>
         </div>
+      </div>
+
+      <div class="control-section" id="layers">
+        <div class="section-title">Solar system layers</div>
+        <div class="checkbox-group">
+          <label class="checkbox-label"><input type="checkbox" id="showAsteroidBelt" checked /><span class="checkmark"></span>Asteroid belt</label>
+          <label class="checkbox-label"><input type="checkbox" id="showTrojans" checked /><span class="checkmark"></span>Jupiter Trojans</label>
+          <label class="checkbox-label"><input type="checkbox" id="showKuiperBelt" checked /><span class="checkmark"></span>Kuiper Belt</label>
+          <label class="checkbox-label"><input type="checkbox" id="showDwarfs" checked /><span class="checkmark"></span>Dwarf planets</label>
+          <label class="checkbox-label"><input type="checkbox" id="showMinor" checked /><span class="checkmark"></span>Asteroids &amp; comets</label>
+          <label class="checkbox-label"><input type="checkbox" id="minorLabels" /><span class="checkmark"></span>Small object names &amp; paths</label>
+        </div>
+        <p class="scale-note">The belts and Trojan swarms show representative particles. Named objects have individual orbits.</p>
       </div>
 
       <!-- Information Panel -->
@@ -147,7 +176,12 @@
         </div>
       </div>
       <div class="sources">
-        Orbits from <a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html" target="_blank" rel="noopener">NASA JPL</a>.
+        Approximate orbits from JPL’s
+        <a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html" target="_blank" rel="noopener">planet tables</a>,
+        <a href="https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html" target="_blank" rel="noopener">Small-Body Database</a>
+        and <a href="https://ssd.jpl.nasa.gov/sats/elem/" target="_blank" rel="noopener">satellite elements</a>.
+        Moon views align the local reference planes for comparison. Positions drift over time.
+        Adapted models and maps from <a href="https://science.nasa.gov/resource/pluto-3d-model/" target="_blank" rel="noopener">NASA VTAD</a>.
         Maps by <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>
         (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), resized and compressed.
       </div>
@@ -155,14 +189,27 @@
 
     <div id="viewport">
       <div id="planetLabels"></div>
+      <div id="beltLegend" role="group" aria-label="Belt visibility">
+        <button data-layer="showAsteroidBelt" aria-pressed="true">Asteroid belt</button>
+        <button data-layer="showTrojans" aria-pressed="true">Trojans</button>
+        <button data-layer="showKuiperBelt" aria-pressed="true">Kuiper Belt</button>
+      </div>
+      <div id="systemView" hidden>
+        <div class="planet-tools">
+          <button id="backToSolar">← Solar system</button>
+          <strong id="systemTitle" aria-live="polite"></strong>
+        </div>
+      </div>
       <div id="planetView" hidden>
         <div class="planet-caption">
           <strong id="focusName" aria-live="polite"></strong>
+          <span id="surfaceType"></span>
           <span id="textureStatus" role="status"></span>
           <span>Drag to rotate · Scroll or pinch to zoom</span>
         </div>
         <div class="planet-tools" role="group" aria-label="Planet view">
           <button id="backToSystem" title="Back to solar system (Esc)">← System</button>
+          <button id="openMoons" hidden>Moons</button>
           <button id="planetDetails">Info</button>
           <button id="spinPlanet" aria-pressed="false">Auto spin</button>
           <button id="zoomOut" aria-label="Zoom out">−</button>
@@ -195,6 +242,10 @@
         <span id="fpsCounter">60</span>
       </div>
       <div class="stat-item">
+        <span class="stat-label">UTC</span>
+        <span id="currentDate"></span>
+      </div>
+      <div class="stat-item">
         <span class="stat-label">Elapsed:</span>
         <span id="timeCounter">0 d</span>
       </div>
@@ -203,14 +254,16 @@
     <!-- Instructions -->
     <div id="instructions">
       <div class="instruction-item">🖱️ Drag to rotate camera</div>
-      <div class="instruction-item">🎯 Select a planet to zoom in</div>
+      <div class="instruction-item">🎯 Select a name to zoom in</div>
       <div class="instruction-item">⚡ Scroll to zoom</div>
       <div class="instruction-item">⌨️ Press SPACE to pause</div>
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="orbits.js?v=3"></script>
-    <script src="surfaces.js?v=3"></script>
-    <script src="script.js?v=3"></script>
+    <script src="orbits.js?v=4"></script>
+    <script src="catalog.js?v=4"></script>
+    <script src="debris.js?v=4"></script>
+    <script src="surfaces.js?v=4"></script>
+    <script src="script.js?v=4"></script>
   </body>
 </html>

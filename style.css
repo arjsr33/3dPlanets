@@ -565,7 +565,49 @@ body.controls-hidden:not(.awake) canvas {
   box-shadow: 0 0 10px rgba(100, 200, 255, 0.5);
 }
 
-#titanSpectrum[hidden] { display: none; }
+#titanSpectrum[hidden], #solarReplay[hidden] { display: none; }
+#planetControls .sun-icon {
+  background-image: radial-gradient(circle at 42% 40%, #fffbe1 12%, #ffd279 68%, #ee893c);
+  box-shadow: 0 0 9px #ffb34788;
+}
+#planetView:has(#solarTools:not([hidden])) .planet-caption {
+  width: fit-content;
+  max-width: calc(100% - 12px);
+  margin: 0 auto 6px;
+  padding: 4px 9px;
+  border-radius: 9px;
+  background: #0d1221da;
+  color: #e2ebf7;
+}
+#solarTools {
+  width: fit-content;
+  max-width: calc(100% - 8px);
+  margin: 0 auto 7px;
+  padding: 3px;
+  border: 1px solid #58493f;
+  border-radius: 12px;
+  background: #111629eb;
+}
+#solarTools .planet-tools { gap: 3px; align-items: center; }
+#solarTools button {
+  min-height: 34px;
+  color: #d4deec;
+  background: transparent;
+  border-color: transparent;
+  font: 600 13px system-ui, sans-serif;
+}
+#solarTools button:hover, #solarTools button:focus-visible { background: #33313a; }
+#solarTools button[aria-pressed="true"] { color: #1b1520; background: #ffcd85; }
+#solarTools #solarFocus { color: #ffd394; border-color: #75604a; }
+#solarReplay { padding: 3px 7px 0 0; }
+#solarFrame { flex: 1; width: 80px; min-width: 44px; accent-color: #ffba69; cursor: pointer; }
+#solarUTC { min-width: 72px; font: 12px system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #ffda9e; }
+@media (max-width: 820px), (max-height: 540px) {
+  #solarTools button { font-size: 12px; min-height: 32px; padding: 0 6px; }
+}
+@media (max-width: 360px) {
+  #solarTools button { font-size: 11px; padding: 0 4px; }
+}
 #titanSpectrum {
   width: fit-content;
   margin: 0 auto 7px;

@@ -2,6 +2,9 @@
 let scene, camera, renderer, sun, clock
 const planets = []
 const bodies = []
+// The Sun has no heliocentric orbit. Include it in browsing and inspection
+// without putting it through the orbital element or trail calculations.
+const star = { data: Solar.data, get radius () { return this.mesh.scale.x } }
 let solarBodies, activeBodies, debris
 let systemHost = null
 let solarGroup, moonGroup, flight, solarView
@@ -181,6 +184,8 @@ function init () {
   moonGroup = new THREE.Group()
   scene.add(solarGroup, moonGroup)
   sun = Surfaces.createSun()
+  star.mesh = sun
+  sun.userData = star.data
   solarGroup.add(sun)
   debris = createDebris(solarGroup, renderer.getPixelRatio())
   createPlanets()
@@ -224,7 +229,8 @@ function updateCameraPosition () {
     const fit = Math.hypot(1, 1 / (Math.tan(22.5 * radians) * fraction))
     const range = fit * (planet.mesh.userData.ringSize || 1)
     // Keep the lens outside even the equatorial radius and the near clip plane.
-    const close = planet.radius * Math.max(1.08, range / zoom)
+    const close = planet.radius * (planet === star
+      ? 1 + (range - 1) / zoom : Math.max(1.08, range / zoom))
     center.copy(planet.mesh.position).multiplyScalar(Math.min(1, progress * 1.55))
     distance = THREE.MathUtils.lerp(cameraDistance, close, progress)
     fov = THREE.MathUtils.lerp(75, 45, progress)
@@ -263,7 +269,22 @@ function hideLoadingScreen () {
   }, 500)
 }
 
+function addBodyLabel (state) {
+  const label = document.createElement('button')
+  label.textContent = state.data.name
+  label.title = 'Zoom in on ' + state.data.name
+  label.addEventListener('click', () => inspectPlanet(state))
+  label.addEventListener('wheel', e => {
+    if (e.deltaY < 0 && state === systemHost) zoomBy(1.13)
+    else if (e.deltaY < 0) inspectPlanet(state)
+    else if (e.deltaY > 0) zoomBy(1 / 1.13)
+  })
+  planetLabels.appendChild(label)
+  state.label = label
+}
+
 function createPlanets () {
+  addBodyLabel(star)
   const records = [...planetData.map(Appearance.apply), ...Catalog]
   records.forEach(data => {
     const mesh = Surfaces.create(data)
@@ -283,24 +304,15 @@ function createPlanets () {
     const group = data.parent ? moonGroup : solarGroup
     group.add(mesh, path, trail)
 
-    const label = document.createElement('button')
-    label.textContent = data.name
-    label.title = 'Zoom in on ' + data.name
-    planetLabels.appendChild(label)
-    const state = { mesh, data, minor, path, trail, label, days: 0, speedMultiplier: 1 }
+    const state = { mesh, data, minor, path, trail, days: 0, speedMultiplier: 1 }
+    addBodyLabel(state)
     if (data.type === 'Comet') {
       state.tail = createCometTail()
       solarGroup.add(state.tail)
     }
-    if (data.type) label.className = minor ? 'small-name' : 'world-name'
+    if (data.type) state.label.className = minor ? 'small-name' : 'world-name'
     else planets.push(state)
     bodies.push(state)
-    label.addEventListener('click', () => inspectPlanet(state))
-    label.addEventListener('wheel', e => {
-      if (e.deltaY < 0 && state === systemHost) zoomBy(1.13)
-      else if (e.deltaY < 0) inspectPlanet(state)
-      else if (e.deltaY > 0) zoomBy(1 / 1.13)
-    })
   })
   solarBodies = bodies.filter(body => !body.data.parent)
   solarBodies.forEach(host => {
@@ -424,11 +436,12 @@ function updateVisibility () {
   // Mercury, Venus and small bodies stay under this group in close-up.
   solarGroup.visible = showSolar || inspection?.planet.mesh.parent === solarGroup
   moonGroup.visible = !!systemHost
-  sun.visible = showSolar
+  sun.visible = showSolar || inspection?.planet === star
+  star.label.hidden = !showSolar || !!flight
   layerButtons.forEach(button => {
     button.setAttribute('aria-pressed', String(document.getElementById(button.dataset.layer).checked))
   })
-  debris.show(sun.visible, document.getElementById('orbitScale').value === 'compact')
+  debris.show(showSolar, document.getElementById('orbitScale').value === 'compact')
   document.getElementById('systemView').hidden = !systemHost || !!inspection
   const active = new Set(activeBodies)
   bodies.forEach(planet => {
@@ -461,6 +474,10 @@ function positionPlanetLabels () {
     occupied.push({ x: width, y: 0, w: 275, h: 56 })
   }
   const visible = []
+  if (!systemHost) {
+    star.label.hidden = false
+    visible.push({ x: width / 2, y: height / 2, radius: sunRadius, label: star.label, secondary: false })
+  }
 
   // Reserve the projected disks before placing names around them.
   activeBodies.forEach(({ mesh, radius: bodyRadius, label, named, data }) => {
@@ -545,21 +562,22 @@ function browseCatalog () {
   const term = searchBodies.value.trim().toLowerCase()
   const group = bodyGroup.value
   let count = 0
-  const aliases = { Halley: '1p', '67P': 'churyumov gerasimenko', Moon: 'luna', Hiʻiaka: 'hiiaka hi’iaka hi\'iaka', 'MK 2': 'mk2 s/2015 (136472) 1' }
-  for (const { row, data } of bodies) {
+  const aliases = { Sun: 'sol sunspots solar flare photosphere corona', Halley: '1p', '67P': 'churyumov gerasimenko', Moon: 'luna', Hiʻiaka: 'hiiaka hi’iaka hi\'iaka', 'MK 2': 'mk2 s/2015 (136472) 1' }
+  for (const { row, data } of [star, ...bodies]) {
     const type = data.type || 'Planet'
     const text = [data.name, type, data.parent, aliases[data.name]].join(' ').toLowerCase()
     const selected = group === data.parent && systemHost && !systemHost.showAll && data.simplified
     const match = text.includes(term) || (term.startsWith('s/') &&
       data.name.toLowerCase().replaceAll(' ', '').includes(term.replaceAll(' ', '')))
-    row.hidden = term ? !match : selected || ![type, data.parent, 'all'].includes(group)
+    const visible = [type, data.parent, 'all'].includes(group) || (type === 'Star' && group === 'Planet')
+    row.hidden = term ? !match : selected || !visible
     if (!row.hidden) count++
   }
   const inSystem = !term && group === systemHost?.data.name
   document.getElementById('resultCount').textContent = inSystem ? '' : count
   document.querySelector('.control-hint').textContent = inSystem
     ? moonStatus(systemHost) + '. Adjust individual orbit speeds below.'
-    : 'Zoom toward a planet to see its moons. Select it again for a close-up.'
+    : 'Zoom into the Sun to explore a flare. Zoom toward a planet to see its moons.'
   document.getElementById('emptyResults').hidden = count > 0
   updateVisibility()
 }
@@ -668,7 +686,8 @@ function setupControls () {
   systems.label = 'Moons by system'
   bodyGroup.appendChild(systems)
 
-  bodies.forEach((planet, i) => {
+  const objects = [...bodies, star]
+  objects.forEach((planet, i) => {
     const { data, moons } = planet
     const div = document.createElement('div')
     div.className = 'planet-control'
@@ -710,9 +729,11 @@ function setupControls () {
       })
       div.appendChild(speed)
     }
-    container.appendChild(div)
+    if (planet === star) container.prepend(div)
+    else container.appendChild(div)
     const icon = div.querySelector('.planet-color')
-    if (!data.procedural && data.name !== 'Titan') {
+    if (planet === star) icon.classList.add('sun-icon')
+    else if (!data.procedural && data.name !== 'Titan') {
       icon.style.backgroundImage = `url(${Surfaces.previewURL(data.name)})`
       if (data.look.levels) icon.style.backgroundBlendMode = 'luminosity'
     }
@@ -789,6 +810,16 @@ function setupEventListeners () {
 
   document.getElementById('orbitScale').addEventListener('change', setOrbitScale)
   document.getElementById('backToSystem').addEventListener('click', returnToSystem)
+  for (const button of document.querySelectorAll('[data-solar]')) {
+    button.addEventListener('click', () => Solar.select(button.dataset.solar))
+  }
+  document.getElementById('solarFocus').addEventListener('click', () => focusSun(!inspection.focused))
+  document.getElementById('playFlare').addEventListener('click', () => {
+    // A replay belongs to the Earth-facing hemisphere, even after a spin.
+    if (!inspection.transition && !inspection.focused) focusSun(inspection.zoom > 1.6)
+    Solar.play()
+  })
+  document.getElementById('solarFrame').addEventListener('input', e => Solar.select('flare', e.target.valueAsNumber))
   document.getElementById('titanVisible').addEventListener('click', () => Surfaces.titanView(false))
   document.getElementById('titanInfrared').addEventListener('click', () => Surfaces.titanView(true))
   document.getElementById('planetDetails').addEventListener('click', () => showPlanetInfo(inspection.planet))
@@ -915,11 +946,11 @@ function inspectPlanet (planet) {
   const { name, obliquity, surface } = planet.data
   // Start on the better imaged hemisphere for spacecraft mosaics with gaps.
   const longitude = {
-    Earth: -2.24, Jupiter: -1.04, Mars: -1.5, Pluto: 1.66, Eros: 0,
+    Sun: 0, Earth: -2.24, Jupiter: -1.04, Mars: -1.5, Pluto: 1.66, Eros: 0,
     Haumea: 0, '67P': 0, Phobos: -0.7, Deimos: 0, Halley: 0, Nix: 0
   }[name] ?? (planet.data.procedural && !planet.data.model ? 0.16 : -1.57)
   const latitude = planet.data.parent === 'Uranus' && !planet.data.procedural ? -1.15
-    : { Pluto: 0.37, Triton: -0.78, Charon: 0.64, Saturn: 0.4, Haumea: 0.25, Titan: 0.21 }[name] ?? 0.12
+    : { Sun: 0, Pluto: 0.37, Triton: -0.78, Charon: 0.64, Saturn: 0.4, Haumea: 0.25, Titan: 0.21 }[name] ?? 0.12
   inspection = {
     planet,
     progress: 0,
@@ -940,12 +971,40 @@ function inspectPlanet (planet) {
   document.getElementById('backToSystem').title = 'Back to ' + (systemHost?.data.name || 'solar system') + ' (Esc)'
   document.getElementById('infoPanel').textContent = planet.data.info.facts
   planet.control.setAttribute('aria-pressed', 'true')
-  Surfaces.inspect(planet.mesh)
+  if (planet === star) {
+    setSolarFocus(false)
+    Solar.enter(sun, Surfaces.base)
+  } else Surfaces.inspect(planet.mesh)
   updateVisibility()
   updateInspection(0)
 }
 
+function setSolarFocus (active) {
+  inspection.focused = active
+  const button = document.getElementById('solarFocus')
+  button.textContent = active ? 'Full Sun' : 'Find spot'
+  button.title = active ? 'Restore the full disk' : 'Center active region 3842'
+}
+
+function focusSun (active) {
+  const view = inspection
+  setSpin(false)
+  setSolarFocus(active)
+  // AR 3842, measured relative to disk center in the aligned SDO exposures.
+  const region = new THREE.Vector3(0.064, -0.391, 0.918).normalize()
+  const target = new THREE.Quaternion()
+  if (active) target.setFromUnitVectors(region, new THREE.Vector3(0, 0, 1))
+  view.transition = {
+    start: performance.now(), from: view.orientation.clone(), target,
+    zoom: view.zoom, end: active ? 5 : 1
+  }
+}
+
 function setSpin (spin) {
+  if (spin && inspection.planet === star) {
+    inspection.transition = null
+    setSolarFocus(false)
+  }
   inspection.spin = spin
   document.getElementById('spinPlanet').setAttribute('aria-pressed', String(spin))
 }
@@ -954,6 +1013,13 @@ function updateInspection (seconds) {
   const view = inspection
   const elapsed = (performance.now() - view.started) / 850
   view.progress = easeInOutCubic(Math.min(1, elapsed))
+  if (view.transition) {
+    const change = view.transition
+    const t = easeInOutCubic(Math.min(1, (performance.now() - change.start) / 670))
+    view.orientation.copy(change.from).slerp(change.target, t)
+    view.zoom = change.zoom * Math.pow(change.end / change.zoom, t)
+    if (t === 1) view.transition = null
+  }
   if (view.spin) {
     const rate = view.planet.host ? moonSpin : 1
     const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), seconds * 0.16 * rate)
@@ -964,6 +1030,10 @@ function updateInspection (seconds) {
 }
 
 function rotatePlanet (dx, dy) {
+  if (inspection.planet === star) {
+    inspection.transition = null
+    if (inspection.focused) setSolarFocus(false)
+  }
   const { clientWidth, clientHeight } = renderer.domElement
   const speed = 3 / (Math.min(clientWidth, clientHeight) * inspection.zoom)
   const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(dy * speed, dx * speed, 0))
@@ -979,15 +1049,20 @@ function returnToSystem () {
   Surfaces.inspect(systemHost?.mesh)
   document.body.classList.remove('inspecting')
   document.getElementById('planetView').hidden = true
-  updatePlanetPosition(planet)
+  if (planet === star) {
+    Solar.leave()
+    sun.rotation.set(0, simulationTime * 2 * Math.PI / 25, 0)
+  } else updatePlanetPosition(planet)
   updateVisibility()
   updateCameraPosition()
 }
 
 function zoomBy (factor) {
   if (inspection) {
-    const max = inspection.planet.data.ringSize ? 7.5 : 3.25
+    inspection.transition = null
+    const max = inspection.planet === star ? 12 : inspection.planet.data.ringSize ? 7.5 : 3.25
     const next = inspection.zoom * factor
+    if (inspection.planet === star && next < 0.55) return returnToSystem()
     if (systemHost && next < 0.55) {
       if (inspection.planet === systemHost) {
         // Preserve apparent size when leaving the 45-degree surface lens.
@@ -1039,11 +1114,15 @@ function setupPointerControls () {
     return raycaster.intersectObjects(targets, false)[0]?.object
   }
 
+  function inspectMesh (target) {
+    inspectPlanet(target === sun ? star : activeBodies.find(planet => planet.mesh === target))
+  }
+
   function zoomAt (event, factor) {
     if (!inspection && !flight && factor > 1) {
       const target = bodyAt(event)
-      if (target && target !== sun && target !== systemHost?.mesh) {
-        inspectPlanet(activeBodies.find(planet => planet.mesh === target))
+      if (target && target !== systemHost?.mesh) {
+        inspectMesh(target)
         return
       }
     }
@@ -1129,7 +1208,7 @@ function setupPointerControls () {
   canvas.addEventListener('click', () => {
     const body = pendingSelection
     pendingSelection = null
-    if (body && body !== sun) inspectPlanet(activeBodies.find(planet => planet.mesh === body))
+    if (body) inspectMesh(body)
   })
 
   canvas.addEventListener('lostpointercapture', e => {
@@ -1158,7 +1237,7 @@ function updateTooltip (e, object) {
   const tooltip = document.getElementById('tooltip')
   tooltip.querySelector('.tooltip-title').textContent = object.name
   tooltip.querySelector('.tooltip-details').textContent = object === sun
-    ? 'Our star • Diameter: 1.39 million km • Surface temp: 5,778 K'
+    ? 'Our star · Zoom in for sunspots and the X9.0 flare'
     : object.userData.type
       ? [object.userData.type, object.userData.parent, object.userData.info.diameter].filter(Boolean).join(' • ')
       : `Distance: ${object.userData.info.distance} • Day: ${object.userData.info.day}`
@@ -1339,7 +1418,17 @@ function showPlanetInfo (planet) {
 
   const { name, info, obliquity } = data
   title.textContent = name
-  if (data.elements) {
+  const solar = planet === star ? Solar.details() : null
+  if (solar) {
+    body.innerHTML = `
+      <div class="planet-facts">
+        <div>Diameter · ${info.diameter}<br>Photosphere · ≈ 5,500 °C</div>
+        <div>Equatorial rotation · ≈ 25 days<br>Polar rotation · ≈ 36 days</div>
+      </div>
+      <p>${solar.explanation}</p>
+      <p>The front shows October 3, 2024. To make a rotating globe, the sides blend in images from September 24 and October 12. Features change between observations. The globe approximates the depth of atmospheric structures.</p>
+    `
+  } else if (data.elements) {
     const distance = value => data.parent
       ? Math.round(value).toLocaleString('en-US') + ' km'
       : value.toFixed(3) + ' AU'
@@ -1385,9 +1474,9 @@ function showPlanetInfo (planet) {
   }
 
   const details = document.createElement('small')
-  details.textContent = (planet.mesh.material.uniforms.seeThrough?.value
+  details.textContent = solar ? 'Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams.' : (planet.mesh.material.uniforms.seeThrough?.value
     ? 'Near-infrared brightness at 938 nm, separate from visible color' : data.surface)
-  for (const [label, href] of Appearance.sources(data)) {
+  for (const [label, href] of solar?.sources || Appearance.sources(data)) {
     const link = document.createElement('a')
     link.textContent = label
     link.href = href
@@ -1465,7 +1554,7 @@ function animate () {
   const delta = seconds * globalSpeedMultiplier
   if (!isPaused && !document.hidden && delta > 0) {
     simulationTime += delta
-    sun.rotation.y += delta * 2 * Math.PI / 25
+    if (inspection?.planet !== star) sun.rotation.y += delta * 2 * Math.PI / 25
     for (const body of bodies) body.days += delta * body.speedMultiplier * (body.host ? moonSpeed : 1)
     for (const planet of activeBodies) {
       if (planet.speedMultiplier === 0 || (planet.host && moonSpeed === 0)) continue
@@ -1482,7 +1571,7 @@ function animate () {
     updateCameraPosition()
   }
   if (flight) updateFlight()
-  if (sun.visible) {
+  if (sun.visible && !inspection) {
     const jupiter = systemHost === planets[4] ? solarView.position : planets[4].mesh.position
     debris.update((epoch - initialEpoch) / 86400000 + simulationTime, jupiter)
   }

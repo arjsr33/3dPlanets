@@ -425,5 +425,5 @@ const Surfaces = window.THREE && (() => {
   }
 
   const previewURL = name => base + 'preview/' + name.toLowerCase() + '.webp'
-  return { create, inspect, createSun, previewURL, titanView }
+  return { create, inspect, createSun, previewURL, titanView, base }
 })()

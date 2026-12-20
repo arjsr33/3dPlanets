@@ -8,7 +8,7 @@
       name="description"
       content="Explore our solar system with this interactive 3D simulation. Control planet speeds, zoom, and learn about celestial bodies."
     />
-    <link rel="stylesheet" href="style.css?v=6" />
+    <link rel="stylesheet" href="style.css?v=7" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -113,9 +113,9 @@
 
       <div class="control-section">
         <div class="section-title">Explore <span id="resultCount"></span></div>
-        <input type="search" id="searchBodies" placeholder="Search all 486 objects" aria-label="Search all objects" />
+        <input type="search" id="searchBodies" placeholder="Search all 487 objects" aria-label="Search all objects" />
         <select id="bodyGroup" aria-label="Browse objects">
-          <option value="Planet">Planets</option>
+          <option value="Planet">Sun and planets</option>
           <option value="Dwarf planet">Dwarf planets</option>
           <option value="Asteroid">Asteroids</option>
           <option value="Comet">Comets</option>
@@ -232,12 +232,25 @@
           <button id="titanVisible" aria-pressed="true">Visible light</button>
           <button id="titanInfrared" aria-pressed="false">Near-infrared</button>
         </div>
+        <div id="solarTools" hidden>
+          <div id="solarSpectrum" class="planet-tools" role="group" aria-label="Solar observation">
+            <button data-solar="spots" aria-pressed="true">Sunspots</button>
+            <button data-solar="corona" aria-pressed="false">Corona</button>
+            <button data-solar="flare" aria-pressed="false">X9.0 flare</button>
+            <button id="solarFocus" title="Center active region 3842">Find spot</button>
+          </div>
+          <div id="solarReplay" class="planet-tools" hidden>
+            <button id="playFlare">▶ Replay</button>
+            <input id="solarFrame" type="range" min="0" step="1" aria-label="SDO flare observation time"/>
+            <output for="solarFrame" id="solarUTC"></output>
+          </div>
+        </div>
         <div id="moonSpinControl" hidden>
           <label for="moonSpin">Moon spin</label>
           <input id="moonSpin" type="range" min="0" max="5" step="0.1" value="1" />
           <output for="moonSpin" id="moonSpinValue">1×</output>
         </div>
-        <div class="planet-tools" role="group" aria-label="Planet view">
+        <div class="planet-tools" role="group" aria-label="Close-up controls">
           <button id="backToSystem" title="Back to solar system (Esc)">← System</button>
           <button id="planetDetails">Info</button>
           <button id="spinPlanet" aria-pressed="false">Auto spin</button>
@@ -289,12 +302,13 @@
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="orbits.js?v=6"></script>
-    <script src="satellites.js?v=6"></script>
-    <script src="appearance.js?v=6"></script>
-    <script src="catalog.js?v=6"></script>
-    <script src="debris.js?v=6"></script>
-    <script src="surfaces.js?v=6"></script>
-    <script src="script.js?v=6"></script>
+    <script src="orbits.js?v=7"></script>
+    <script src="satellites.js?v=7"></script>
+    <script src="appearance.js?v=7"></script>
+    <script src="catalog.js?v=7"></script>
+    <script src="debris.js?v=7"></script>
+    <script src="surfaces.js?v=7"></script>
+    <script src="solar.js?v=7"></script>
+    <script src="script.js?v=7"></script>
   </body>
 </html>

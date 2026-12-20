@@ -814,6 +814,12 @@ function setupEventListeners () {
     button.addEventListener('click', () => Solar.select(button.dataset.solar))
   }
   document.getElementById('solarFocus').addEventListener('click', () => focusSun(!inspection.focused))
+  document.getElementById('pauseSolar').addEventListener('click', Solar.toggleMotion)
+  document.getElementById('solarSpeed').addEventListener('input', Solar.setSpeed)
+  document.getElementById('triggerSolar').addEventListener('click', () => {
+    focusSun(inspection.zoom > 1.6)
+    Solar.trigger()
+  })
   document.getElementById('playFlare').addEventListener('click', () => {
     // A replay belongs to the Earth-facing hemisphere, even after a spin.
     if (!inspection.transition && !inspection.focused) focusSun(inspection.zoom > 1.6)
@@ -991,7 +997,7 @@ function focusSun (active) {
   setSpin(false)
   setSolarFocus(active)
   // AR 3842, measured relative to disk center in the aligned SDO exposures.
-  const region = new THREE.Vector3(0.064, -0.391, 0.918).normalize()
+  const region = Solar.spotDirection()
   const target = new THREE.Quaternion()
   if (active) target.setFromUnitVectors(region, new THREE.Vector3(0, 0, 1))
   view.transition = {
@@ -1020,6 +1026,7 @@ function updateInspection (seconds) {
     view.zoom = change.zoom * Math.pow(change.end / change.zoom, t)
     if (t === 1) view.transition = null
   }
+  if (view.planet === star) Solar.advance(seconds, view.spin ? seconds * 0.16 : 0)
   if (view.spin) {
     const rate = view.planet.host ? moonSpin : 1
     const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), seconds * 0.16 * rate)
@@ -1572,6 +1579,9 @@ function animate () {
   }
   if (flight) updateFlight()
   if (sun.visible && !inspection) {
+    if (!isPaused && !document.hidden) {
+      sun.material.uniforms.seconds.value += Math.min(seconds, .1)
+    }
     const jupiter = systemHost === planets[4] ? solarView.position : planets[4].mesh.position
     debris.update((epoch - initialEpoch) / 86400000 + simulationTime, jupiter)
   }

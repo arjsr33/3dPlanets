@@ -40,3 +40,38 @@ test('each archived solar observation has a complete WebP file', () => {
     assert.equal(file.readUInt32LE(4) + 8, file.length, id)
   }
 })
+
+const Motion = require('../solar-motion')
+
+test('the equator turns in 25 days while both poles take 36', () => {
+  const angle = 2 * Math.PI
+  assert.equal(Motion.lag(angle, 0), 0)
+  assert.equal(Motion.lag(angle, .6), Motion.lag(angle, -.6))
+  assert.ok(Motion.lag(angle, .6) < Motion.lag(angle, 1))
+  assert.ok(Math.abs(angle / (angle - Motion.lag(angle, 1)) * 25 - 36) < 1e-10)
+})
+
+test('simulated flares rise quickly and cool more slowly without a permanent glow', () => {
+  assert.deepEqual(Motion.envelope(-1), { flash: 0, afterglow: 0 })
+  assert.deepEqual(Motion.envelope(0), Motion.envelope(-1))
+  const early = Motion.envelope(.4)
+  const cooling = Motion.envelope(1.2)
+  assert.ok(early.flash > cooling.flash)
+  assert.ok(early.afterglow < cooling.afterglow)
+  assert.ok(Motion.envelope(5).afterglow > Motion.envelope(5).flash)
+  assert.ok(Motion.envelope(20).afterglow < .001)
+})
+
+test('convection field contains both bright upflows and cooler boundaries', () => {
+  const { pixels, size } = Motion.cellField()
+  assert.equal(pixels.length, size * size * 4)
+  assert.equal(size & (size - 1), 0)
+  let dark = 0
+  let bright = 0
+  for (let i = 2; i < pixels.length; i += 4) {
+    if (pixels[i] < 50) dark++
+    if (pixels[i] > 200) bright++
+  }
+  assert.ok(dark > size * size * .02)
+  assert.ok(bright > size * size * .25)
+})

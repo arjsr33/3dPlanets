@@ -1,6 +1,7 @@
 // The central disk in each band is one NASA/SDO exposure. Wrap the Sun
 // with two other dates about a third of a synodic rotation on either side.
 const Solar = (() => {
+  const motion = typeof module === 'undefined' ? SolarMotion : require('./solar-motion')
   const data = {
     name: 'Sun', type: 'Star', color: 0xffdb89, obliquity: 0,
     surface: 'SDO · 3 Oct 2024',
@@ -60,6 +61,8 @@ const Solar = (() => {
     uniform sampler2D disk, east, west;
     uniform bool photosphere;
     uniform float radius;
+    uniform bool simulation;
+    ${motion.surface}
     void main() {
       vec3 p = normalize(local);
       vec3 ray = normalize(eye);
@@ -68,9 +71,13 @@ const Solar = (() => {
         // Distance of this ray from disk center, in photospheric radii.
         vec3 tangent = 1.22 * (local - ray * dot(local, ray));
         float r = length(tangent);
-        if (r < 0.999) discard;
+        // Let the depth-tested disk mask the last few pixels. A hard
+        // cutoff at radius 1 leaves gaps at partially covered MSAA samples.
+        if (r < .98) discard;
         float fade = 1. - smoothstep(1.02, 1.20, r);
-        if (photosphere) {
+        if (simulation) {
+          gl_FragColor = vec4(atmosphere(normalize(tangent), r), fade);
+        } else if (photosphere) {
           gl_FragColor = vec4(1., .61, .26, .43 * exp(-29. * (r-1.)) * fade);
         } else {
           // The off-limb emission is only observed from the original line of sight.
@@ -83,6 +90,7 @@ const Solar = (() => {
         // Each disk is an orthographic measurement, with a different plate
         // scale for HMI and AIA. Project using the local unit normal. The
         // neighboring epochs enter only near the edge of the central map.
+        if (simulation) p = advect(p, shear * p.y * p.y);
         vec3 a = vec3(-.5*p.x - .8660254*p.z, p.y, .8660254*p.x - .5*p.z);
         vec3 b = vec3(-.5*p.x + .8660254*p.z, p.y, -.8660254*p.x - .5*p.z);
         vec3 w = smoothstep(vec3(.04), vec3(.68), vec3(p.z, a.z, b.z) / max(length(p.xz), .00001));
@@ -90,7 +98,9 @@ const Solar = (() => {
         vec3 value = texture2D(disk, .5 + p.xy * radius).rgb * w.x
                    + texture2D(east, .5 + a.xy * radius).rgb * w.y
                    + texture2D(west, .5 + b.xy * radius).rgb * w.z;
-        if (photosphere) {
+        if (simulation) {
+          value = plasma(p, value, mu);
+        } else if (photosphere) {
           float brightness = clamp(.875 + (value.g - .77) * 1.55, .065, 1.);
           vec3 tint = vec3(1.145, 1.10, 1.02) * brightness;
           value = tint * (.4 + .6 * mu) * mix(vec3(1.,.76,.52), vec3(1.), sqrt(mu));
@@ -108,6 +118,7 @@ const Solar = (() => {
       disk: { value: null }, east: { value: null }, west: { value: null },
       radius: { value: 0 }, photosphere: { value: true }
     }
+    const activity = motion.create(uniforms)
     const geometry = new THREE.SphereGeometry(1, 192, 128)
     const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader })
     const halo = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
@@ -116,7 +127,7 @@ const Solar = (() => {
     }))
     halo.scale.setScalar(1.22)
     current = {
-      sun, base, geometry, material, halo, uniforms,
+      sun, base, geometry, material, halo, uniforms, activity,
       overview: { material: sun.material, geometry: sun.geometry },
       glow: sun.children[0], request: 0, frame: peak
     }
@@ -124,7 +135,43 @@ const Solar = (() => {
     byId('solarTools').hidden = false
     byId('solarFrame').max = times.length - 1
     byId('solarReplay').hidden = true
-    select('spots')
+    byId('solarMotion').hidden = false
+    setPaused(window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    setSpeed()
+    select('activity')
+  }
+
+  function setPaused (paused) {
+    current.frozen = paused
+    byId('pauseSolar').textContent = paused ? '▶ Play' : 'Ⅱ Pause'
+    byId('pauseSolar').setAttribute('aria-label', paused ? 'Play solar activity' : 'Pause solar activity')
+  }
+
+  function setSpeed () {
+    const slider = byId('solarSpeed')
+    const rate = motion.rates[slider.valueAsNumber]
+    current.rate = rate
+    byId('solarSpeedValue').textContent = rate + '×'
+    slider.setAttribute('aria-valuetext', rate + '×')
+  }
+
+  function trigger () {
+    setPaused(false)
+    current.activity.trigger()
+  }
+
+  function advance (seconds, rotation) {
+    if (!current || document.hidden) return
+    const delta = current.frozen ? 0 : Math.min(seconds, .1) * current.rate
+    current.activity.step(delta, rotation)
+  }
+
+  function spotDirection () {
+    const center = new THREE.Vector3(...motion.region).normalize()
+    if (current?.band === 'activity') {
+      center.applyAxisAngle(new THREE.Vector3(0, 1, 0), -motion.lag(current.activity.rotation, center.y))
+    }
+    return center
   }
 
   function stop (paused = false) {
@@ -140,7 +187,8 @@ const Solar = (() => {
     current = null
     byId('solarTools').hidden = true
     Object.assign(view.sun, view.overview)
-    view.sun.remove(view.halo)
+    view.sun.remove(view.halo, view.activity.arcs)
+    view.activity.dispose()
     view.glow.visible = true
     view.geometry.dispose()
     view.material.dispose()
@@ -151,9 +199,11 @@ const Solar = (() => {
   async function display (band, frame) {
     const view = current
     const id = ++view.request
-    const config = bands[band]
-    const sameBand = view.band === band
-    const files = [snapshot(band, frame)]
+    const animated = band === 'activity'
+    const source = animated ? 'spots' : band
+    const config = bands[source]
+    const sameBand = view.source === source
+    const files = [snapshot(source, frame)]
     if (!sameBand) files.push(...config.sides)
     const status = byId('textureStatus')
     const loader = new THREE.TextureLoader()
@@ -181,18 +231,23 @@ const Solar = (() => {
     view.textures = images
     view.frame = frame
     view.band = band
-    const { sun, uniforms } = view
+    view.source = source
+    const { sun, uniforms, activity } = view
+    uniforms.simulation.value = animated
+    activity.arcs.visible = animated
+    if (!activity.arcs.parent) sun.add(activity.arcs)
     uniforms.disk.value = images[0]
     uniforms.east.value = images[1]
     uniforms.west.value = images[2]
-    uniforms.photosphere.value = band === 'spots'
-    uniforms.radius.value = band === 'spots' ? .46 : .389
+    uniforms.photosphere.value = source === 'spots'
+    uniforms.radius.value = source === 'spots' ? .46 : .389
     sun.geometry = view.geometry
     sun.material = view.material
     if (!view.halo.parent) sun.add(view.halo)
     view.glow.visible = false
     status.textContent = ''
-    byId('surfaceType').textContent = data.surface + ' · ' + config.label
+    byId('surfaceType').textContent = animated ? 'Simulated solar activity' : data.surface + ' · ' + config.label
+    byId('solarMotion').hidden = !animated
     byId('solarReplay').hidden = band !== 'flare'
     byId('solarFrame').value = frame
     byId('solarFrame').setAttribute('aria-valuetext', utc(frame))
@@ -224,20 +279,31 @@ const Solar = (() => {
   }
 
   function details () {
-    const { band, frame } = current
-    const config = bands[band]
+    const { band, frame, source } = current
+    const config = bands[source]
     const sources = [
       ['NASA · The Sun', 'https://science.nasa.gov/sun/facts/'],
       ['NOAA · Region 3842', 'https://www.spaceweather.gov/news/another-r3-strong-flare-erupts-region-3842-03-october-2024'],
       ['NASA · Flare footage', 'https://science.nasa.gov/svs/sun-emits-x90-flare-on-october-3-2024/']
     ]
     if (config) {
-      sources.unshift([config.source + ' · 3 Oct', sourceURL(snapshot(band, frame))],
+      sources.unshift([config.source + ' · 3 Oct', sourceURL(snapshot(source, frame))],
         ['24 Sep', sourceURL(config.sides[0])], ['12 Oct', sourceURL(config.sides[1])])
+    }
+    if (band === 'activity') {
+      sources.push(['Inouye · Granulation', 'https://nso.edu/telescopes/dkist/first-light-full-field-movie/'],
+        ['NASA · Coronal rain', 'https://science.nasa.gov/svs/sdo-sees-fiery-looping-rain-on-the-sun/'])
+      return {
+        sources,
+        explanation: 'Hot plasma rises through bright cells and cools in darker lanes. Streams follow magnetic loops back to the Sun. The model combines these layers in false color over an HMI sunspot map. Motion, loop heights, cell sizes and flare timing are illustrative. Speed controls the animation independently of orbital time. Auto spin shows the slower rotation toward the poles.'
+      }
     }
     return { sources, explanation: config?.explanation || data.info.facts }
   }
-  return { data, enter, leave, play, select, details, times, peak, bands, snapshot, sourceURL }
+  return {
+    data, enter, leave, play, select, details, times, peak, bands, snapshot, sourceURL,
+    advance, setSpeed, trigger, spotDirection, toggleMotion: () => setPaused(!current.frozen)
+  }
 })()
 
 if (typeof module !== 'undefined') module.exports = Solar

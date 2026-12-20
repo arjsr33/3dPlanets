@@ -8,7 +8,7 @@
       name="description"
       content="Explore our solar system with this interactive 3D simulation. Control planet speeds, zoom, and learn about celestial bodies."
     />
-    <link rel="stylesheet" href="style.css?v=7" />
+    <link rel="stylesheet" href="style.css?v=8" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -234,10 +234,17 @@
         </div>
         <div id="solarTools" hidden>
           <div id="solarSpectrum" class="planet-tools" role="group" aria-label="Solar observation">
-            <button data-solar="spots" aria-pressed="true">Sunspots</button>
+            <button data-solar="activity" aria-pressed="true">Activity</button>
+            <button data-solar="spots" aria-pressed="false">Sunspots</button>
             <button data-solar="corona" aria-pressed="false">Corona</button>
             <button data-solar="flare" aria-pressed="false">X9.0 flare</button>
             <button id="solarFocus" title="Center active region 3842">Find spot</button>
+          </div>
+          <div id="solarMotion" class="planet-tools" role="group" aria-label="Simulated solar activity" hidden>
+            <button id="pauseSolar">Ⅱ Pause</button>
+            <input id="solarSpeed" type="range" min="0" max="4" step="1" value="2" aria-label="Solar motion speed"/>
+            <output for="solarSpeed" id="solarSpeedValue">1×</output>
+            <button id="triggerSolar">Trigger flare</button>
           </div>
           <div id="solarReplay" class="planet-tools" hidden>
             <button id="playFlare">▶ Replay</button>
@@ -302,13 +309,14 @@
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="orbits.js?v=7"></script>
-    <script src="satellites.js?v=7"></script>
-    <script src="appearance.js?v=7"></script>
-    <script src="catalog.js?v=7"></script>
-    <script src="debris.js?v=7"></script>
-    <script src="surfaces.js?v=7"></script>
-    <script src="solar.js?v=7"></script>
-    <script src="script.js?v=7"></script>
+    <script src="orbits.js?v=8"></script>
+    <script src="satellites.js?v=8"></script>
+    <script src="appearance.js?v=8"></script>
+    <script src="catalog.js?v=8"></script>
+    <script src="debris.js?v=8"></script>
+    <script src="surfaces.js?v=8"></script>
+    <script src="solar-motion.js?v=8"></script>
+    <script src="solar.js?v=8"></script>
+    <script src="script.js?v=8"></script>
   </body>
 </html>

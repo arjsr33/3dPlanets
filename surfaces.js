@@ -390,36 +390,50 @@ const Surfaces = window.THREE && (() => {
   function createSun () {
     const sun = new THREE.Mesh(sphere, new THREE.ShaderMaterial({
       vertexShader,
-      uniforms: { disk: { value: map('sun.webp') } },
+      uniforms: { disk: { value: map('sun.webp') }, seconds: { value: 0 } },
       fragmentShader: `
         varying vec2 coords;
         varying vec3 normalV, eyeV;
         uniform sampler2D disk;
+        uniform float seconds;
         void main() {
+          vec2 drift = vec2(.004, .002) * seconds;
           float detail = texture2D(disk, coords).g;
+          float convection = texture2D(disk, coords * 2. + drift).r;
+          float driftLight = .55 + .45*sin(seconds*1.7 + convection*14. + detail*9.);
           float mu = max(0., dot(normalize(normalV), normalize(eyeV)));
-          vec3 light = vec3(1.04,1.0,0.91) * (0.78 + 0.42 * detail) * (0.54 + 0.46 * pow(mu,0.61));
+          vec3 light = vec3(1.32,1.04,0.69) * (.57 + .59*detail + .18*driftLight) * (.52 + .48*pow(mu,.61));
           gl_FragColor = vec4(light, 1.);
         }
       `
     }))
     sun.name = 'Sun'
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 256
-    const ctx = canvas.getContext('2d')
-    const gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128)
-    gradient.addColorStop(0.12, 'rgba(255,247,216,0.86)')
-    gradient.addColorStop(0.22, 'rgba(255,218,154,0.40)')
-    gradient.addColorStop(0.48, 'rgba(255,119,35,0.10)')
-    gradient.addColorStop(1, 'rgba(255,129,18,0)')
-    ctx.fillStyle = gradient
-    ctx.fillRect(0, 0, 256, 256)
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: new THREE.CanvasTexture(canvas),
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
+    // A smaller shader for the orbit view keeps the changing limb visible
+    // without allocating the detailed globe or strand geometry on startup.
+    const glow = new THREE.Mesh(sphere, new THREE.ShaderMaterial({
+      vertexShader, uniforms: sun.material.uniforms,
+      fragmentShader: `
+        varying vec3 normalV, eyeV;
+        uniform float seconds;
+        void main() {
+          vec3 n = normalize(normalV);
+          float m = dot(n, normalize(eyeV));
+          float r = 2.7 * sqrt(max(0.,1. - m*m));
+          float h = max(0., r - 1.);
+          float phi = atan(n.y,n.x);
+          float t = seconds;
+          float streams = .5 + .24*sin(11.*phi + t) + .16*sin(23.*phi - 1.3*t)
+                             + .10*sin(41.*phi + t*2.3);
+          float jets = exp(-h / (.036 + .13*streams*streams));
+          float halo = .43 * exp(-h*2.9) * (1.-smoothstep(1.,1.65,h));
+          vec3 color = vec3(1.,.27,.035)*halo + vec3(1.,.57,.18)*jets;
+          gl_FragColor = vec4(color, min(1.,jets+halo));
+        }
+      `,
+      transparent: true, side: THREE.BackSide, depthWrite: false,
+      premultipliedAlpha: true, blending: THREE.AdditiveBlending
     }))
-    glow.scale.setScalar(10)
+    glow.scale.setScalar(2.7)
     sun.add(glow)
     return sun
   }

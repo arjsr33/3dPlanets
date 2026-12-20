@@ -74,17 +74,19 @@ test('jumping dates and advancing time yield the same small-body and moon positi
   }
 })
 
-test('maps exist and the packed NASA models have valid indices and safe zoom bounds', () => {
+test('maps exist and packed shapes have valid indices and safe zoom bounds', () => {
   for (const body of Catalog) {
-    if (body.procedural) continue
     const name = body.name.toLowerCase()
     const dir = path.join(__dirname, '..', 'textures')
-    for (const folder of ['', 'preview']) {
+    for (const folder of body.procedural ? [] : ['', 'preview']) {
       assert.ok(fs.statSync(path.join(dir, folder, name + '.webp')).size > 0, name)
     }
     if (!body.model) continue
     const buffer = fs.readFileSync(path.join(dir, 'shapes', name + '.bin'))
     const count = buffer.readUInt32LE()
+    for (let i = 4 + count * 12; i < 4 + count * 20; i += 4) {
+      assert.ok(Number.isFinite(buffer.readFloatLE(i)), name)
+    }
     const offset = 4 + count * 20
     assert.ok(count > 0 && offset < buffer.length && (buffer.length - offset) % 6 === 0)
     for (let i = offset; i < buffer.length; i += 2) assert.ok(buffer.readUInt16LE(i) < count, name)
@@ -93,4 +95,54 @@ test('maps exist and the packed NASA models have valid indices and safe zoom bou
       assert.ok(radius <= 1.00001, name)
     }
   }
+})
+
+test('unresolved moons have labeled illustrations independent of orbital inclination', () => {
+  const Appearance = require('../appearance')
+  const unresolved = Catalog.filter(b => b.look.unknown)
+  assert.ok(unresolved.length > 300)
+  for (const body of unresolved) {
+    const reversed = Appearance.apply({ ...body, elements: { ...body.elements, tilt: 180 - body.elements.tilt } })
+    assert.match(body.surface, /illustrative/i)
+    assert.equal(body.color, reversed.color)
+    assert.equal(body.look.seed, reversed.look.seed)
+    assert.ok(body.polar > 0 && body.polar <= body.depth && body.depth <= 1)
+  }
+})
+
+test('triaxial radii and measured shape models are not scaled twice', () => {
+  const pan = Catalog.find(body => body.name === 'Pan')
+  assert.ok(pan.look.ridge)
+  assert.deepEqual([pan.equatorial, pan.depth * pan.equatorial, pan.polar], [17.2, 15.4, 10.4])
+  for (const name of ['Phobos', 'Deimos', '67P', 'Juno', 'Pallas', 'Hygiea']) {
+    const body = Catalog.find(b => b.name === name)
+    assert.ok(body.model)
+    assert.equal(body.polar / body.equatorial, 1)
+    assert.equal(body.depth, 1)
+  }
+})
+
+test('telescope colors and fitted dimensions are distinguished from mapped terrain', () => {
+  const Appearance = require('../appearance')
+  const find = name => Catalog.find(b => b.name === name)
+  const redToBlue = body => (body.color >> 16) / (body.color & 255)
+  assert.ok(redToBlue(find('Stephano')) > redToBlue(find('Leda')))
+  assert.match(find('Stephano').surface, /illustrative shape/)
+  assert.match(Appearance.sources(find('Stephano'))[0][0], /photometry/)
+  for (const [name, a, b, c] of [['Naiad', 48, 30, 26], ['Juliet', 75, 37, 37]]) {
+    const moon = find(name)
+    assert.deepEqual([moon.equatorial, moon.depth, moon.polar], [a, b / a, c])
+    assert.match(moon.surface, /illustrative terrain/)
+  }
+})
+
+test('Titan has a separate Cassini infrared map and visible-light source', () => {
+  const Appearance = require('../appearance')
+  const titan = Catalog.find(body => body.name === 'Titan')
+  assert.match(titan.surface, /visible-light haze/)
+  assert.equal(Appearance.sources(titan).length, 2)
+  const dir = path.join(__dirname, '..', 'textures')
+  const infrared = fs.readFileSync(path.join(dir, 'titan-938nm.webp'))
+  assert.equal(infrared.toString('ascii', 8, 12), 'WEBP')
+  assert.ok(!infrared.equals(fs.readFileSync(path.join(dir, 'titan.webp'))))
 })

@@ -9,7 +9,7 @@ const Catalog = (() => {
     ['Pluto', 'Dwarf planet', 2457588.5, 39.5886293852, 0.2518378779, 17.14771141, 110.2923840543, 113.7090015159, 38.6836634732, 90981.7164771835, 2376.6, 153.2935, 35.5, 0.58, 0xf0c2a8,
       'The western half of Pluto’s bright heart is a vast glacier of nitrogen ice.'],
     ['Haumea', 'Dwarf planet', 2461200.5, 43.0602902365, 0.1944430149, 28.2084739304, 121.7860561329, 240.6905472509, 223.2104118812, 103208.1173403618, 1595.0, 3.9154, 37.8, 0.57, 0xc2b6a6,
-      'Haumea spins once in about four hours. Its rapid spin helps explain its long shape.'],
+      'Haumea spins once in about four hours. Its rapid spin helps explain its long shape. A narrow ring surrounds the equator of this ice-covered dwarf planet.'],
     ['Makemake', 'Dwarf planet', 2461200.5, 45.570933173, 0.1588889954, 29.0278560374, 79.2948338209, 297.0922733397, 169.9379962048, 112364.8068762869, 1430.0, 22.8266, 39, 0.49, 0xe99e85,
       'Frozen methane gives this distant world a very reflective surface.'],
     ['Eris', 'Dwarf planet', 2461200.5, 67.9339468785, 0.4382385348, 43.9258279472, 36.0047704442, 150.794923584, 211.774434275, 204516.6629430732, 2326.0, 25.9, 41, 0.53, 0xf3e3de,
@@ -64,7 +64,7 @@ const Catalog = (() => {
     ['Rhea', 'Saturn', 'Laplace', 527200, 0.001, 0.3, 133.7, 44.3, 31.5, 4.517503, 763.5, 0xcbcccd,
       'Rhea is the second largest moon of Saturn, after Titan.'],
     ['Titan', 'Saturn', 'Laplace', 1221900, 0.029, 0.3, 78.6, 78.3, 11.7, 15.945448, 2574.76, 0xefb155,
-      'An orange haze hides lakes and seas of liquid methane and ethane.'],
+      'A high layer of hydrocarbon haze hides Titan’s water-ice crust. Switch to 938 nm to see the dark equatorial dunes and northern seas through the haze.'],
     ['Hyperion', 'Saturn', 'Laplace', 1481500, 0.105, 0.6, 87.1, 214.0, 122.9, 21.276658, 135.0, 0xb09c89,
       'Hyperion tumbles chaotically. Its porous surface is pitted with deep craters.'],
     ['Iapetus', 'Saturn', 'Laplace', 3561700, 0.028, 7.6, 86.5, 254.5, 74.8, 79.331002, 734.3, 0xcabba2,
@@ -99,46 +99,30 @@ const Catalog = (() => {
       'Hydra is the outermost known moon of Pluto.']
   ]
 
-  // Relative Y and Z dimensions for the simplified meshes.
+  const appearance = typeof module === 'undefined' ? Appearance : require('./appearance')
   const axes = {
-    'Ceres': [0.92, 1],
-    'Phobos': [0.69, 0.82],
-    'Deimos': [0.67, 0.81],
-    'Amalthea': [0.5, 0.57],
-    'Proteus': [0.9, 0.95],
-    'Juno': [0.62, 0.79],
-    'Pallas': [0.82, 0.96],
-    'Nix': [0.58, 0.68],
-    'Styx': [0.5, 0.59],
-    'Hydra': [0.57, 0.79],
-    'Kerberos': [0.55, 0.57],
-    'Halley': [0.54, 0.59],
-    '67P': [0.59, 0.65],
-    'Nereid': [0.88, 0.92],
-    'Phoebe': [0.95, 0.99]
+    Ceres: [0.92, 1], Nix: [0.58, 0.68], Styx: [0.5, 0.59],
+    Hydra: [0.57, 0.79], Kerberos: [0.55, 0.57], Halley: [0.54, 0.59],
+    Nereid: [0.88, 0.92]
   }
-  const models = ['Vesta', 'Bennu', 'Eros', 'Haumea', 'Makemake', 'Hyperion', 'Mimas']
-  const unmapped = ['Pallas', 'Hygiea', 'Juno', 'Halley', '67P', 'Phobos', 'Deimos', 'Amalthea', 'Phoebe', 'Proteus', 'Nereid', 'Styx', 'Nix', 'Kerberos', 'Hydra']
-  const partial = ['Pluto', 'Charon', 'Triton', 'Ariel', 'Umbriel', 'Titania', 'Oberon', 'Miranda']
 
   function body (record) {
     const { name, diameter, facts } = record
     const [polar, depth] = axes[name] || [1, 1]
-    const procedural = record.simplified || unmapped.includes(name)
-    const illustrative = procedural || ['Haumea', 'Eris', 'Makemake'].includes(name)
-    const surface = illustrative ? 'Illustrative surface' : partial.includes(name)
-      ? 'Partial map • some regions lack imagery' : name === 'Titan' ? 'Atmospheric haze' : 'Mapped surface'
-    return {
+    return appearance.apply({
       ...record, polar, depth, equatorial: 1, obliquity: name === 'Pluto' ? 122.5 : 0,
-      model: models.includes(name), procedural, surface,
       info: {
         facts, diameter: diameter ? '≈ ' + diameter.toLocaleString('en-US', { maximumFractionDigits: 3 }) + ' km' : 'Size unavailable'
       }
-    }
+    })
   }
 
   const extra = typeof module === 'undefined' ? SatelliteOrbits : require('./satellites')
   const notes = {
+    Pan: 'A tall equatorial ridge gives Pan its distinctive outline. Material from Saturn’s rings has accumulated around its waist.',
+    Atlas: 'A broad equatorial ridge of ring material surrounds a more rounded central body.',
+    Daphnis: 'This tiny moon stirs waves in the edges of the Keeler Gap in Saturn’s rings.',
+    Methone: 'Cassini images reveal an unusually smooth, egg-shaped moon with few visible impact scars.',
     'S/2009 S1': 'This tiny moonlet lies in Saturn’s B ring. The circular path is estimated from the ring distance and its phase is illustrative.',
     'MK 2': 'Also called S/2015 (136472) 1. This preliminary orbit uses an illustrative orientation and starting position.',
     Namaka: 'Namaka follows the inner and more eccentric of Haumea’s two moon orbits.',
@@ -161,7 +145,6 @@ const Catalog = (() => {
       ([name, plane, epochJD, a, e, tilt, node, argument, mean, period, radius]) => body({
         name, parent, plane, type: 'Moon', simplified: true,
         diameter: radius ? 2 * radius : null,
-        color: tilt > 90 ? 0xc8ac95 : 0xafc2d5,
         displayRadius: notes[name] && parent !== 'Saturn' ? 0.52 : 0.19,
         facts: notes[name] || `${name} follows a ${tilt > 90 ? 'retrograde' : 'prograde'} orbit relative to the ${plane} plane. The model shows its approximate orbit with an illustrative surface.${radius ? '' : ' Its displayed size is symbolic.'}`,
         elements: { epochJD, a, e, tilt, node, argument, mean, period }

@@ -197,6 +197,7 @@ function updateCameraPosition () {
   const center = new THREE.Vector3()
   let distance = cameraDistance
   let fov = 75
+  let offsetY = 0
   if (flight) {
     // Transform the solar scene into local units without moving the host on screen.
     const t = flight.progress
@@ -212,10 +213,16 @@ function updateCameraPosition () {
   if (inspection) {
     const { planet, progress, zoom } = inspection
     const { clientWidth, clientHeight } = renderer.domElement
-    const fraction = THREE.MathUtils.clamp((clientHeight - 155) /
-      Math.min(clientHeight, clientWidth), 0.44, 0.75)
+    const hidden = document.body.classList.contains('controls-hidden')
+    const top = hidden ? 0 : 64
+    const bottom = hidden ? 0 : document.getElementById('planetView').offsetHeight + 28
+    const minorAxis = Math.min(clientHeight, clientWidth)
+    const fraction = THREE.MathUtils.clamp((clientHeight - top - bottom) / minorAxis, 0.32, 0.75)
+    // Frame the globe in the space between the screen buttons and the caption.
+    const clearance = (clientHeight - fraction * minorAxis) / 2
+    offsetY = -2 * progress * Math.max(0, bottom - clearance) / clientHeight
     const fit = Math.hypot(1, 1 / (Math.tan(22.5 * radians) * fraction))
-    const range = fit * (planet.data.name === 'Saturn' ? 2.2 : 1)
+    const range = fit * (planet.mesh.userData.ringSize || 1)
     // Keep the lens outside even the equatorial radius and the near clip plane.
     const close = planet.radius * Math.max(1.08, range / zoom)
     center.copy(planet.mesh.position).multiplyScalar(Math.min(1, progress * 1.55))
@@ -230,6 +237,10 @@ function updateCameraPosition () {
     camera.fov = fov
     camera.near = near
     camera.updateProjectionMatrix()
+  }
+  if (camera.projectionMatrix.elements[9] !== offsetY) {
+    camera.projectionMatrix.elements[9] = offsetY
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
   }
   camera.position.set(
     distance * Math.sin(cameraPhi) * Math.cos(cameraAngle),
@@ -253,7 +264,7 @@ function hideLoadingScreen () {
 }
 
 function createPlanets () {
-  const records = [...planetData, ...Catalog]
+  const records = [...planetData.map(Appearance.apply), ...Catalog]
   records.forEach(data => {
     const mesh = Surfaces.create(data)
     const minor = ['Asteroid', 'Comet'].includes(data.type)
@@ -410,7 +421,8 @@ function updateVisibility () {
   const minor = document.getElementById('showMinor').checked
   const extra = document.getElementById('minorLabels').checked
   const showSolar = (!systemHost || !!flight) && !inspection
-  solarGroup.visible = showSolar
+  // Mercury, Venus and small bodies stay under this group in close-up.
+  solarGroup.visible = showSolar || inspection?.planet.mesh.parent === solarGroup
   moonGroup.visible = !!systemHost
   sun.visible = showSolar
   layerButtons.forEach(button => {
@@ -699,10 +711,12 @@ function setupControls () {
       div.appendChild(speed)
     }
     container.appendChild(div)
-    if (!data.procedural) {
-      const icon = div.querySelector('.planet-color')
+    const icon = div.querySelector('.planet-color')
+    if (!data.procedural && data.name !== 'Titan') {
       icon.style.backgroundImage = `url(${Surfaces.previewURL(data.name)})`
+      if (data.look.levels) icon.style.backgroundBlendMode = 'luminosity'
     }
+    if (data.name === 'Titan') icon.style.backgroundImage = 'linear-gradient(#98715b, #f1b45d 50%, #d98d4b 88%, #7daccb)'
     planet.control = div.querySelector('.planet-info')
     planet.control.addEventListener('click', () => inspectPlanet(planet))
   })
@@ -775,6 +789,8 @@ function setupEventListeners () {
 
   document.getElementById('orbitScale').addEventListener('change', setOrbitScale)
   document.getElementById('backToSystem').addEventListener('click', returnToSystem)
+  document.getElementById('titanVisible').addEventListener('click', () => Surfaces.titanView(false))
+  document.getElementById('titanInfrared').addEventListener('click', () => Surfaces.titanView(true))
   document.getElementById('planetDetails').addEventListener('click', () => showPlanetInfo(inspection.planet))
   document.getElementById('zoomIn').addEventListener('click', () => zoomBy(1.28))
   document.getElementById('zoomOut').addEventListener('click', () => zoomBy(1 / 1.28))
@@ -898,9 +914,12 @@ function inspectPlanet (planet) {
   }
   const { name, obliquity, surface } = planet.data
   // Start on the better imaged hemisphere for spacecraft mosaics with gaps.
-  const longitude = { Earth: -2.24, Jupiter: -1.04, Mars: -1.5, Pluto: 1.66, Eros: 0, Haumea: 0, '67P': 0 }[name] ?? -1.57
-  const latitude = planet.data.parent === 'Uranus' ? -1.15
-    : { Pluto: 0.37, Triton: -0.78, Charon: 0.64, Saturn: 0.4 }[name] ?? 0.12
+  const longitude = {
+    Earth: -2.24, Jupiter: -1.04, Mars: -1.5, Pluto: 1.66, Eros: 0,
+    Haumea: 0, '67P': 0, Phobos: -0.7, Deimos: 0, Halley: 0, Nix: 0
+  }[name] ?? (planet.data.procedural && !planet.data.model ? 0.16 : -1.57)
+  const latitude = planet.data.parent === 'Uranus' && !planet.data.procedural ? -1.15
+    : { Pluto: 0.37, Triton: -0.78, Charon: 0.64, Saturn: 0.4, Haumea: 0.25, Titan: 0.21 }[name] ?? 0.12
   inspection = {
     planet,
     progress: 0,
@@ -912,6 +931,7 @@ function inspectPlanet (planet) {
   }
   setSpin(!!planet.host && moonSpin > 0)
   document.getElementById('moonSpinControl').hidden = !planet.host
+  document.getElementById('titanSpectrum').hidden = name !== 'Titan'
   document.body.classList.add('inspecting')
   document.getElementById('planetView').hidden = false
   document.getElementById('focusName').textContent = name
@@ -966,7 +986,7 @@ function returnToSystem () {
 
 function zoomBy (factor) {
   if (inspection) {
-    const max = inspection.planet.data.name === 'Saturn' ? 7.5 : 3.25
+    const max = inspection.planet.data.ringSize ? 7.5 : 3.25
     const next = inspection.zoom * factor
     if (systemHost && next < 0.55) {
       if (inspection.planet === systemHost) {
@@ -1324,14 +1344,12 @@ function showPlanetInfo (planet) {
       ? Math.round(value).toLocaleString('en-US') + ' km'
       : value.toFixed(3) + ' AU'
     const center = data.parent || 'Sun'
-    const source = data.procedural ? 'Illustrative model' : name === 'Moon'
-      ? '<a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>'
-      : `<a href="https://science.nasa.gov/resource/${name.toLowerCase()}-3d-model/" target="_blank" rel="noopener">NASA VTAD</a>`
     body.innerHTML = `
       <div class="planet-facts">
         <div>
           <strong>${data.type} · orbits ${center}</strong><br>
-          ${data.diameter ? 'Mean diameter · ' + info.diameter : 'Diameter unavailable'}<br>
+          ${data.look.dimensions ? 'Approx. dimensions · ' + data.look.dimensions + ' km'
+            : data.diameter ? 'Mean diameter · ' + info.diameter : 'Diameter unavailable'}<br>
           ${data.type === 'Dwarf planet' ? moonStatus(planet) + '<br>' : ''}
           Orbital period · ${orbit.period.toLocaleString('en-US', { maximumFractionDigits: 5 })} days<br>
           Semimajor axis · ${distance(orbit.a)}<br>
@@ -1345,7 +1363,6 @@ function showPlanetInfo (planet) {
         </div>
       </div>
       <p>${info.facts}</p>
-      <small>${data.surface} · ${source}</small>
     `
   } else {
     body.innerHTML = `
@@ -1367,6 +1384,18 @@ function showPlanetInfo (planet) {
     `
   }
 
+  const details = document.createElement('small')
+  details.textContent = (planet.mesh.material.uniforms.seeThrough?.value
+    ? 'Near-infrared brightness at 938 nm, separate from visible color' : data.surface)
+  for (const [label, href] of Appearance.sources(data)) {
+    const link = document.createElement('a')
+    link.textContent = label
+    link.href = href
+    link.target = '_blank'
+    link.rel = 'noopener'
+    details.append(' · ', link)
+  }
+  body.appendChild(details)
   hideTooltip()
   modal.showModal()
   modal.scrollTop = 0

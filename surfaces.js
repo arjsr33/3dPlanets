@@ -16,7 +16,7 @@ const Surfaces = window.THREE && (() => {
     return texture
   }
 
-  // NASA VTAD geometry, packed as vertex count, XYZ, UV and triangle indices.
+  // VTAD, NAIF and DAMIT geometry, packed as vertex count, XYZ, UV and triangle indices.
   // Positions are normalized to a bounding radius of one for safe zoom limits.
   function loadShape (mesh) {
     const loader = new THREE.FileLoader().setResponseType('arraybuffer')
@@ -36,18 +36,23 @@ const Surfaces = window.THREE && (() => {
   function rock (data) {
     const geometry = new THREE.SphereGeometry(1, 64, 40)
     const points = geometry.attributes.position
-    const phase = (data.diameter || data.elements.a) % 6
-    const irregular = data.depth !== 1 || data.simplified
-    const lobes = ['67P', 'Kerberos'].includes(data.name)
+    const phase = data.look.seed * 2 * Math.PI
+    const smooth = data.name === 'Methone'
+    const lobes = data.name === 'Kerberos'
+    const roughness = smooth ? 0.002 : data.look.ridge ? 0.017 : data.depth === 1 ? 0.013 : 0.055
     for (let i = 0; i < points.count; i++) {
       const x = points.getX(i)
       const y = points.getY(i)
       const z = points.getZ(i)
-      const r = 1 + (irregular ? 0.055 : 0.015) * (
+      const r = 1 + roughness * (
         Math.cos(4 * x + phase) * Math.sin(5 * y + 3 * z) + 0.35 * Math.cos(11 * z - 8 * x + phase)
       )
-      const neck = lobes ? 1 - 0.52 * Math.exp(-18 * (x - 0.15) ** 2) : 1
-      points.setXYZ(i, r * x, r * (y * neck + (lobes ? 0.3 * x : 0)), r * z * neck)
+      // Ring material forms a narrow equatorial skirt on Pan and Atlas.
+      const width = data.name === 'Atlas' ? 0.25 : 0.13
+      const height = data.name === 'Daphnis' ? 0.07 : 0.18
+      const ridge = data.look.ridge ? 1 - height * (1 - Math.exp(-((y / width) ** 2))) : 1
+      const neck = lobes ? 1 - 0.58 * Math.exp(-22 * (x - 0.13) ** 2) : 1
+      points.setXYZ(i, r * x * ridge, r * (y * neck + (lobes ? 0.18 * x : 0)), r * z * neck * ridge)
     }
     geometry.computeVertexNormals()
     geometry.computeBoundingSphere()
@@ -77,10 +82,14 @@ const Surfaces = window.THREE && (() => {
     varying vec3 normalV, eyeV, sunV;
     uniform sampler2D surface;
     uniform bool localSystem;
+    varying vec3 local;
+    uniform vec3 tint, levels;
+    #ifdef TITAN
+      uniform bool seeThrough;
+      uniform sampler2D infrared;
+    #endif
     #ifdef ROCK
-      varying vec3 local;
-      uniform vec3 tint;
-      uniform float seed;
+      uniform float seed, roughness;
       float hash(vec3 p) {
         p = fract(p * 0.1031);
         p += dot(p, p.yzx + 33.33);
@@ -96,15 +105,25 @@ const Surfaces = window.THREE && (() => {
           mix(mix(hash(cell + o.yyx), hash(cell + o.xyx), f.x),
               mix(hash(cell + o.yxx), hash(cell + o.xxx), f.x), f.y), f.z);
       }
+      // Craters and fine relief are restricted to illustrative surfaces.
+      float crater(vec3 p) {
+        vec3 cell = floor(p);
+        float h = hash(cell);
+        vec3 center = vec3(h, hash(cell + 6.4), hash(cell + 12.4));
+        float r = length(fract(p) - (0.33 + 0.34 * center)) / (0.08 + 0.17 * h);
+        float rim = 1.0 - smoothstep(0., 0.24, abs(r - 1.));
+        float bowl = 1.0 - smoothstep(0.1, 1.0, r);
+        return 0.31 * rim - 0.74 * bowl;
+      }
       float stone(vec3 p) {
         float value = 0.0;
-        float weight = 0.52;
-        for (int i = 0; i < 7; i++) {
-          value += weight * abs(noise(p) - 0.52);
-          p = p.yzx * 2.37 + 5.33;
-          weight *= 0.78;
+        float weight = 0.47;
+        for (int j = 0; j < 7; j++) {
+          value += weight * (noise(p) - 0.5);
+          p = p.yzx * 2.23 + 5.33;
+          weight *= 0.61;
         }
-        return 0.47 + value;
+        return value;
       }
     #endif
     uniform bool inspecting;
@@ -116,16 +135,70 @@ const Surfaces = window.THREE && (() => {
       vec3 n = normalize(normalV);
       vec3 eye = normalize(eyeV);
       vec3 light = inspecting || localSystem ? normalize(vec3(-0.77, 0.4, 0.98)) : normalize(sunV);
+      vec3 albedo;
+      #ifdef ROCK
+        vec3 p = normalize(local);
+        vec3 offset = vec3(seed, seed * 0.53, seed * 1.79);
+        float detail = stone(p * 4. + offset);
+        float relief = 0.30 * crater(p * 1.8 + offset)
+                     + 0.14 * crater(p * 5.7 + offset)
+                     + 0.055 * crater(p * 16. + offset) + 0.15 * detail;
+        // Screen-space slopes are scaled by the local footprint so they stay
+        // consistent as the camera approaches the surface.
+        vec3 tx = dFdx(-eyeV), ty = dFdy(-eyeV);
+        vec3 slope = normalize(tx) * dFdx(relief) / max(length(dFdx(local)), 0.0001)
+                   + normalize(ty) * dFdy(relief) / max(length(dFdy(local)), 0.0001);
+        n = normalize(n - 0.092 * roughness * slope);
+        albedo = tint * max(0.08, 1.0 + roughness * (detail * 0.78 + relief * 0.74));
+        #ifdef NIX
+          float mark = distance(p, normalize(vec3(0.24, 0.15, 1.0)));
+          albedo *= mix(vec3(0.83,0.52,0.40), vec3(1.), smoothstep(0.11,0.27,mark + detail*0.2));
+        #endif
+      #else
+        vec2 uvMap = coords;
+        #ifdef PHOEBE
+          // Cassini PIA07775. Sample just the 2880 x 1440 map inside its graticule.
+          uvMap = (vec2(189.,278.) + coords * vec2(2880.,1440.)) / vec2(3228.,1900.);
+        #endif
+        vec3 texel = texture2D(surface, uvMap).rgb;
+        float luma = dot(texel, vec3(0.213, 0.715, 0.072));
+        albedo = texel;
+        if (levels.x > 0.) {
+          albedo = tint + (luma - levels.x) * levels.y + (texel - luma) * levels.z;
+        }
+        #ifdef PHOEBE
+          if (luma < 0.012) albedo = tint * 0.58;
+        #endif
+        #ifdef HAUMEA
+          float spot = length((normalize(local) - normalize(vec3(0.38,0.04,1.0))) * vec3(0.76,1.5,1.0));
+          albedo *= mix(vec3(0.84,0.63,0.56), vec3(1.), smoothstep(0.08,0.51,spot + (luma - 0.39) * 0.76));
+        #endif
+      #endif
       float incidence = dot(n, light);
       float day = smoothstep(-0.11, 0.13, incidence);
       float diffuse = pow(max(incidence, 0.0), 0.54);
-      float rim = pow(1.0 - max(0.0, dot(n, eye)), 3.2);
-      #ifdef ROCK
-        vec3 albedo = tint * stone(local * 5.0 + seed);
-      #else
-        vec3 albedo = texture2D(surface, coords).rgb;
+      float facing = clamp(dot(n, eye), 0.0, 1.0);
+      float rim = pow(1.0 - facing, 3.2);
+      vec3 color = clamp(albedo, 0.0, 1.0) * ((inspecting ? 0.095 : 0.28) + diffuse * 1.03);
+      #ifdef TITAN
+        if (seeThrough) {
+          float signal = texture2D(infrared, coords).r;
+          color = vec3(signal * (0.67 + 0.33 * diffuse));
+        } else {
+          // Cassini natural-color views show optically thick orange haze,
+          // a north-south brightness difference and a thin blue upper limb.
+          float lat = normalize(local).y;
+          float north = smoothstep(-0.35, 0.72, lat);
+          float cap = smoothstep(0.76, 0.995, lat);
+          vec3 air = mix(vec3(0.935,0.690,0.348), vec3(0.81,0.48,0.225), north);
+          air = mix(air, vec3(0.58,0.46,0.37), cap * 0.74);
+          air += 0.48 * (luma - 0.62) + 0.009 * sin(21. * lat);
+          float twilight = smoothstep(-0.28, 0.24, incidence);
+          float scattering = pow(max(0., 0.12 + 0.88 * max(incidence, 0.)), 0.48) * twilight;
+          color = air * (0.12 + 0.96 * scattering);
+          color = mix(color, vec3(0.40,0.65,0.88) * (0.26 + 0.68 * day), 0.67 * pow(1.-facing, 8.));
+        }
       #endif
-      vec3 color = albedo * ((inspecting ? 0.095 : 0.28) + diffuse * 1.03);
       #ifdef EARTH
         float cloud = smoothstep(0.025, 0.96, texture2D(clouds, coords).r);
         float ocean = smoothstep(0.02, 0.18, albedo.b - albedo.r);
@@ -161,33 +234,115 @@ const Surfaces = window.THREE && (() => {
     return rings
   }
 
+  function titanAtmosphere () {
+    // The solid disk occludes the back faces except in the outer annulus.
+    const layer = new THREE.Mesh(globe, new THREE.ShaderMaterial({
+      vertexShader,
+      fragmentShader: `
+        varying vec3 normalV, eyeV;
+        void main() {
+          float depth = max(0., -dot(normalize(normalV), normalize(eyeV)));
+          float sunlight = smoothstep(-0.65, 0.5, dot(normalize(normalV), vec3(-0.77,0.4,0.98)));
+          gl_FragColor = vec4(0.39, 0.63, 0.91, smoothstep(0., 0.22, depth) * (0.08 + 0.27 * sunlight));
+        }
+      `,
+      transparent: true, side: THREE.BackSide, depthWrite: false
+    }))
+    layer.name = 'Upper haze'
+    layer.scale.setScalar(1.019)
+    return layer
+  }
+
+  function haumeaRing () {
+    // Ortiz et al. (2017). Radius 2287 km, width about 70 km.
+    const geometry = new THREE.RingGeometry((2287 - 35) / 1161, (2287 + 35) / 1161, 256)
+    const ring = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+      color: 0xc2bdb5, transparent: true, opacity: 0.48,
+      side: THREE.DoubleSide, depthWrite: false
+    }))
+    ring.rotation.x = Math.PI / 2
+    return ring
+  }
+
   function create (data) {
     const preview = data.procedural ? null : map('preview/' + data.name.toLowerCase() + '.webp')
     const earth = data.name === 'Earth'
+    const [midpoint, contrast, chroma] = data.look.levels || [0, 1, 1]
+    const defines = {}
+    const atmospheric = { Earth: 0x4485da, Venus: 0x4a3c28, Neptune: 0x284e6c, Uranus: 0x28555c, Pluto: 0x203c61 }
     const uniforms = {
       surface: { value: preview },
       inspecting: { value: false },
       localSystem: { value: false },
-      haze: { value: new THREE.Color(earth ? 0x4485da : 0x11141a) }
+      haze: { value: new THREE.Color(atmospheric[data.name] ?? 0x030406) },
+      levels: { value: new THREE.Vector3(midpoint / 255, contrast, chroma) },
+      tint: { value: new THREE.Color(data.color) }
     }
     if (earth) {
+      defines.EARTH = 1
       uniforms.clouds = { value: map('earth_clouds.webp') }
       uniforms.night = { value: map('earth_nightmap.webp') }
     }
     if (data.procedural) {
-      uniforms.tint = { value: new THREE.Color(data.color) }
-      uniforms.seed = { value: (data.diameter || data.elements.a) % 19 }
+      defines.ROCK = 1
+      uniforms.seed = { value: data.look.seed * 93 }
+      uniforms.roughness = { value: data.name === 'Methone' ? 0.1 : data.look.ridge ? 0.38 : 1 }
     }
-    const defines = earth ? { EARTH: 1 } : data.procedural ? { ROCK: 1 } : {}
-    const geometry = data.simplified ? smallMoon : data.procedural ? rock(data) : sphere
+    if (data.name === 'Titan') {
+      defines.TITAN = 1
+      uniforms.infrared = { value: null }
+      uniforms.seeThrough = { value: false }
+    }
+    if (['Nix', 'Phoebe', 'Haumea'].includes(data.name)) defines[data.name.toUpperCase()] = 1
+    const geometry = data.simplified ? smallMoon : data.procedural && !data.model ? rock(data) : sphere
     const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-      vertexShader, fragmentShader, uniforms, defines
+      vertexShader, fragmentShader, uniforms, defines, extensions: { derivatives: !!data.procedural }
     }))
     mesh.name = data.name
     mesh.userData = data
     if (data.model) loadShape(mesh)
-    if (data.name === 'Saturn') mesh.add(saturnRings())
+    if (data.name === 'Titan') mesh.add(titanAtmosphere())
+    if (data.name === 'Saturn' || data.name === 'Haumea') {
+      data.ringSize = data.name === 'Saturn' ? 2.2 : 2.05
+      mesh.add(data.name === 'Saturn' ? saturnRings() : haumeaRing())
+    }
     return mesh
+  }
+
+  function titanView (infrared) {
+    if (detailed?.mesh.name !== 'Titan') return
+    const view = detailed
+    const status = document.getElementById('textureStatus')
+    const surface = document.getElementById('surfaceType')
+    function show (active) {
+      view.uniforms.seeThrough.value = active
+      view.mesh.getObjectByName('Upper haze').visible = !active
+      surface.textContent = active ? 'Cassini · 938 nm surface brightness' : view.mesh.userData.surface
+      for (const button of document.querySelectorAll('#titanSpectrum button')) {
+        button.setAttribute('aria-pressed', String((button.id === 'titanInfrared') === active))
+      }
+    }
+    view.requestIR = infrared
+    if (!infrared || view.uniforms.infrared.value) {
+      status.textContent = ''
+      return show(infrared)
+    }
+    if (view.irMap) return
+    status.textContent = 'Loading Cassini mosaic…'
+    view.irMap = map('titan-938nm.webp', loaded => {
+      if (detailed !== view) return
+      view.uniforms.infrared.value = loaded
+      if (!view.requestIR) return
+      show(true)
+      status.textContent = ''
+    }, () => {
+      view.irMap.dispose()
+      view.irMap = null
+      if (detailed === view && view.requestIR) {
+        show(false)
+        status.textContent = 'Infrared unavailable · try again'
+      }
+    })
   }
 
   function inspect (mesh) {
@@ -199,6 +354,12 @@ const Surfaces = window.THREE && (() => {
       } else if (detailed.mesh.geometry === globe) detailed.mesh.geometry = sphere
       detailed.uniforms.surface.value = detailed.preview
       detailed.uniforms.inspecting.value = false
+      if (detailed.mesh.name === 'Titan') {
+        detailed.uniforms.seeThrough.value = false
+        detailed.mesh.getObjectByName('Upper haze').visible = true
+        detailed.uniforms.infrared.value = null
+        detailed.irMap?.dispose()
+      }
       detailed.texture?.dispose()
       detailed = null
     }
@@ -211,6 +372,10 @@ const Surfaces = window.THREE && (() => {
     uniforms.inspecting.value = true
     detailed = { mesh, uniforms, preview: uniforms.surface.value }
     if (mesh.userData.procedural) return
+    if (mesh.name === 'Titan') {
+      titanView(false)
+      return
+    }
     status.textContent = 'Loading surface…'
     const texture = map(mesh.name.toLowerCase() + '.webp', loaded => {
       if (detailed?.texture !== loaded) return
@@ -223,14 +388,28 @@ const Surfaces = window.THREE && (() => {
   }
 
   function createSun () {
-    const sun = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ map: map('sun.webp') }))
+    const sun = new THREE.Mesh(sphere, new THREE.ShaderMaterial({
+      vertexShader,
+      uniforms: { disk: { value: map('sun.webp') } },
+      fragmentShader: `
+        varying vec2 coords;
+        varying vec3 normalV, eyeV;
+        uniform sampler2D disk;
+        void main() {
+          float detail = texture2D(disk, coords).g;
+          float mu = max(0., dot(normalize(normalV), normalize(eyeV)));
+          vec3 light = vec3(1.04,1.0,0.91) * (0.78 + 0.42 * detail) * (0.54 + 0.46 * pow(mu,0.61));
+          gl_FragColor = vec4(light, 1.);
+        }
+      `
+    }))
     sun.name = 'Sun'
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 256
     const ctx = canvas.getContext('2d')
     const gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128)
-    gradient.addColorStop(0.12, 'rgba(255,218,134,0.86)')
-    gradient.addColorStop(0.22, 'rgba(255,161,57,0.42)')
+    gradient.addColorStop(0.12, 'rgba(255,247,216,0.86)')
+    gradient.addColorStop(0.22, 'rgba(255,218,154,0.40)')
     gradient.addColorStop(0.48, 'rgba(255,119,35,0.10)')
     gradient.addColorStop(1, 'rgba(255,129,18,0)')
     ctx.fillStyle = gradient
@@ -246,5 +425,5 @@ const Surfaces = window.THREE && (() => {
   }
 
   const previewURL = name => base + 'preview/' + name.toLowerCase() + '.webp'
-  return { create, inspect, createSun, previewURL }
+  return { create, inspect, createSun, previewURL, titanView }
 })()

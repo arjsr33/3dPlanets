@@ -565,6 +565,28 @@ body.controls-hidden:not(.awake) canvas {
   box-shadow: 0 0 10px rgba(100, 200, 255, 0.5);
 }
 
+#titanSpectrum[hidden] { display: none; }
+#titanSpectrum {
+  width: fit-content;
+  margin: 0 auto 7px;
+  padding: 3px;
+  border: 1px solid #3e516c;
+  border-radius: 12px;
+  gap: 0;
+  background: #10172bea;
+}
+#titanSpectrum button {
+  border: 0;
+  min-height: 34px;
+  padding: 0 14px;
+  background: transparent;
+  color: #c3d7e7;
+}
+#titanSpectrum button[aria-pressed="true"] {
+  background: #274c6f;
+  color: #fff;
+}
+#titanSpectrum button:hover { color: white; }
 #moonSpinControl:not([hidden]) {
   display: flex;
   align-items: center;
@@ -677,6 +699,12 @@ body.controls-hidden:not(.awake) canvas {
 #planetControls .speed-value { min-width: 32px; }
 #modalBody a { color: #a5dbff; }
 #modalBody p { margin: 16px 0; }
+#modalBody small { display: block; font: 14px/1.55 system-ui, sans-serif; color: #bdcce2; }
+#modalBody a { text-underline-offset: 2px; }
+@media (max-height: 540px) {
+  #planetView .planet-caption span:last-child { display: none; }
+  #planetView .planet-caption, #moonSpinControl:not([hidden]), #titanSpectrum { margin-bottom: 3px; }
+}
 @media (max-width: 360px) {
   .planet-tools { gap: 3px; }
   .planet-tools button { font-size: 9px; padding: 0 4px; min-width: 32px; }

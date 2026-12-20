@@ -37,6 +37,7 @@ body {
   border: none;
   pointer-events: auto;
   cursor: zoom-in;
+  touch-action: none;
   font: 500 10px/16px 'Orbitron', monospace;
   color: #fff;
   text-shadow: 0 1px 3px #000, 0 0 4px #000;
@@ -368,8 +369,7 @@ body.controls-hidden:not(.awake) canvas {
   min-width: 42px;
 }
 
-#zoomIn,
-#zoomOut {
+#systemIn, #systemOut, #zoomIn, #zoomOut {
   font-size: 18px;
 }
 
@@ -565,6 +565,28 @@ body.controls-hidden:not(.awake) canvas {
   box-shadow: 0 0 10px rgba(100, 200, 255, 0.5);
 }
 
+#moonSpinControl:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 auto 8px;
+  font: 14px system-ui, sans-serif;
+  color: #def2ff;
+  text-shadow: 0 1px 4px #000;
+}
+#moonSpin { accent-color: #64c8ff; height: 24px; }
+#focusMoons:empty { display: none; }
+#moonSpinValue { min-width: 40px; }
+#moonSummary, #focusMoons { color: #c6e7fc; }
+#systemView .planet-caption { margin-bottom: 7px; }
+#systemView .planet-tools { gap: 4px; }
+#systemView button { padding: 0 8px; }
+@media (max-width: 760px), (max-height: 500px) {
+  #systemView button { padding: 0 5px; font-size: 10px; min-width: 34px; }
+  #systemView .planet-caption { font-size: 12px; }
+}
+#moonSpeedValue,
 #globalSpeedValue {
   font-size: 11px;
   color: #64c8ff;
@@ -628,11 +650,7 @@ body.controls-hidden:not(.awake) canvas {
 #surfaceType:empty, .moon-system #instructions, .moon-system #layers,
 .planet-control[hidden], .planet-tools button[hidden] { display: none; }
 #systemTitle {
-  font-size: 13px;
-  align-self: center;
-  margin-left: 8px;
-  color: #def2ff;
-  text-shadow: 0 0 6px black;
+  text-shadow: 0 1px 4px #000;
 }
 .stat-item { gap: 14px; }
 #emptyResults, .object-kind, #resultCount {
@@ -653,6 +671,9 @@ body.controls-hidden:not(.awake) canvas {
 #planetControls .speed-slider { width: 100%; max-width: 80px; }
 #planetControls .planet-name { min-width: 0; }
 #planetControls .planet-info { gap: 6px; }
+.planet-control .speed-controls { min-width: 74px; }
+.planet-control .object-kind { font-size: 11px; }
+.planet-control .speed-slider { cursor: pointer; }
 #planetControls .speed-value { min-width: 32px; }
 #modalBody a { color: #a5dbff; }
 #modalBody p { margin: 16px 0; }

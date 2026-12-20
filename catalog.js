@@ -124,15 +124,26 @@ const Catalog = (() => {
   function body (record) {
     const { name, diameter, facts } = record
     const [polar, depth] = axes[name] || [1, 1]
-    const procedural = unmapped.includes(name)
+    const procedural = record.simplified || unmapped.includes(name)
     const illustrative = procedural || ['Haumea', 'Eris', 'Makemake'].includes(name)
     const surface = illustrative ? 'Illustrative surface' : partial.includes(name)
       ? 'Partial map • some regions lack imagery' : name === 'Titan' ? 'Atmospheric haze' : 'Mapped surface'
     return {
       ...record, polar, depth, equatorial: 1, obliquity: name === 'Pluto' ? 122.5 : 0,
       model: models.includes(name), procedural, surface,
-      info: { facts, diameter: '≈ ' + diameter.toLocaleString('en-US', { maximumFractionDigits: 3 }) + ' km' }
+      info: {
+        facts, diameter: diameter ? '≈ ' + diameter.toLocaleString('en-US', { maximumFractionDigits: 3 }) + ' km' : 'Size unavailable'
+      }
     }
+  }
+
+  const extra = typeof module === 'undefined' ? SatelliteOrbits : require('./satellites')
+  const notes = {
+    'S/2009 S1': 'This tiny moonlet lies in Saturn’s B ring. The circular path is estimated from the ring distance and its phase is illustrative.',
+    'MK 2': 'Also called S/2015 (136472) 1. This preliminary orbit uses an illustrative orientation and starting position.',
+    Namaka: 'Namaka follows the inner and more eccentric of Haumea’s two moon orbits.',
+    Hiʻiaka: 'Hiʻiaka orbits farther from Haumea than Namaka does.',
+    Dysnomia: 'Dysnomia follows a nearly circular orbit around Eris.'
   }
 
   return [
@@ -145,7 +156,17 @@ const Catalog = (() => {
       name, parent, plane, type: 'Moon', diameter: radius * 2, color, facts,
       displayRadius: 0.26 + 0.62 * Math.sqrt(radius / 2632),
       elements: { epochJD: name === 'Nereid' ? 2458849.5 : 2451545, a, e, tilt, node, argument, mean, period }
-    }))
+    })),
+    ...Object.entries(extra).flatMap(([parent, rows]) => rows.map(
+      ([name, plane, epochJD, a, e, tilt, node, argument, mean, period, radius]) => body({
+        name, parent, plane, type: 'Moon', simplified: true,
+        diameter: radius ? 2 * radius : null,
+        color: tilt > 90 ? 0xc8ac95 : 0xafc2d5,
+        displayRadius: notes[name] && parent !== 'Saturn' ? 0.52 : 0.19,
+        facts: notes[name] || `${name} follows a ${tilt > 90 ? 'retrograde' : 'prograde'} orbit relative to the ${plane} plane. The model shows its approximate orbit with an illustrative surface.${radius ? '' : ' Its displayed size is symbolic.'}`,
+        elements: { epochJD, a, e, tilt, node, argument, mean, period }
+      })
+    ))
   ]
 })()
 

@@ -5,6 +5,7 @@ const Surfaces = window.THREE && (() => {
     : 'textures/'
   const loader = new THREE.TextureLoader()
   const sphere = new THREE.SphereGeometry(1, 48, 32)
+  const smallMoon = new THREE.SphereGeometry(1, 10, 7)
   const globe = new THREE.SphereGeometry(1, 192, 128)
   let detailed = null
 
@@ -35,8 +36,8 @@ const Surfaces = window.THREE && (() => {
   function rock (data) {
     const geometry = new THREE.SphereGeometry(1, 64, 40)
     const points = geometry.attributes.position
-    const phase = data.diameter % 6
-    const irregular = data.depth !== 1
+    const phase = (data.diameter || data.elements.a) % 6
+    const irregular = data.depth !== 1 || data.simplified
     const lobes = ['67P', 'Kerberos'].includes(data.name)
     for (let i = 0; i < points.count; i++) {
       const x = points.getX(i)
@@ -175,10 +176,11 @@ const Surfaces = window.THREE && (() => {
     }
     if (data.procedural) {
       uniforms.tint = { value: new THREE.Color(data.color) }
-      uniforms.seed = { value: data.diameter % 19 }
+      uniforms.seed = { value: (data.diameter || data.elements.a) % 19 }
     }
     const defines = earth ? { EARTH: 1 } : data.procedural ? { ROCK: 1 } : {}
-    const mesh = new THREE.Mesh(data.procedural ? rock(data) : sphere, new THREE.ShaderMaterial({
+    const geometry = data.simplified ? smallMoon : data.procedural ? rock(data) : sphere
+    const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
       vertexShader, fragmentShader, uniforms, defines
     }))
     mesh.name = data.name
@@ -189,8 +191,12 @@ const Surfaces = window.THREE && (() => {
   }
 
   function inspect (mesh) {
+    if (mesh && detailed?.mesh === mesh) return
     if (detailed) {
-      if (detailed.mesh.geometry === globe) detailed.mesh.geometry = sphere
+      if (detailed.mesh.userData.simplified) {
+        detailed.mesh.geometry.dispose()
+        detailed.mesh.geometry = smallMoon
+      } else if (detailed.mesh.geometry === globe) detailed.mesh.geometry = sphere
       detailed.uniforms.surface.value = detailed.preview
       detailed.uniforms.inspecting.value = false
       detailed.texture?.dispose()
@@ -200,7 +206,8 @@ const Surfaces = window.THREE && (() => {
     status.textContent = ''
     if (!mesh) return
     const uniforms = mesh.material.uniforms
-    if (!mesh.userData.model && !mesh.userData.procedural) mesh.geometry = globe
+    if (mesh.userData.simplified) mesh.geometry = rock(mesh.userData)
+    else if (!mesh.userData.model && !mesh.userData.procedural) mesh.geometry = globe
     uniforms.inspecting.value = true
     detailed = { mesh, uniforms, preview: uniforms.surface.value }
     if (mesh.userData.procedural) return

@@ -9,13 +9,30 @@ const epoch = Date.UTC(2026, 11, 20)
 const orbitOf = name => Orbits.fromElements(Catalog.find(body => body.name === name).elements, epoch)
 
 test('catalog has unique names and the expected systems', () => {
-  assert.equal(new Set(Catalog.map(item => item.name)).size, 43)
-  for (const [type, count] of Object.entries({ Moon: 30, 'Dwarf planet': 5, Asteroid: 6, Comet: 2 })) {
+  assert.equal(new Set(Catalog.map(item => item.name)).size, 478)
+  for (const [type, count] of Object.entries({ Moon: 465, 'Dwarf planet': 5, Asteroid: 6, Comet: 2 })) {
     assert.equal(Catalog.filter(item => item.type === type).length, count)
   }
   const moons = Catalog.filter(body => body.type === 'Moon')
-  assert.deepEqual([...new Set(moons.map(m => m.parent))],
-    ['Earth', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto'])
+  const counts = {}
+  for (const moon of moons) counts[moon.parent] = (counts[moon.parent] || 0) + 1
+  assert.deepEqual(counts, {
+    Earth: 1, Mars: 2, Jupiter: 115, Saturn: 293, Uranus: 29, Neptune: 16,
+    Pluto: 5, Haumea: 2, Eris: 1, Makemake: 1
+  })
+})
+
+test('additional satellites use valid elements and distinct names', () => {
+  const extra = Catalog.filter(body => body.simplified)
+  assert.equal(extra.length, 435)
+  for (const { name, elements, displayRadius, procedural } of extra) {
+    assert.ok(procedural && displayRadius > 0, name)
+    assert.ok(Object.values(elements).every(Number.isFinite), name)
+    assert.ok(elements.period > 0 && elements.a > 0 && elements.e >= 0 && elements.e < 1, name)
+  }
+  assert.equal(orbitOf('Puck').a, 86007)
+  assert.equal(orbitOf('Hippocamp').a, 105300)
+  assert.ok(orbitOf('S/2009 S1').a < orbitOf('S/2009 S2').a)
 })
 
 test('each object follows a closed ellipse at both display scales', () => {

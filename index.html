@@ -8,7 +8,7 @@
       name="description"
       content="Explore our solar system with this interactive 3D simulation. Control planet speeds, zoom, and learn about celestial bodies."
     />
-    <link rel="stylesheet" href="style.css?v=4" />
+    <link rel="stylesheet" href="style.css?v=5" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -60,7 +60,7 @@
     <div id="mainPanel">
       <div class="panel-header">
         <h1>🌌 Solar System Explorer</h1>
-        <p class="subtitle">8 planets · 30 moons · 13 small worlds</p>
+        <p class="subtitle">8 planets · 465 moons · 13 small worlds</p>
       </div>
 
       <!-- Main Controls -->
@@ -90,6 +90,11 @@
           />
           <span id="globalSpeedValue">1.0x</span>
         </div>
+        <div class="global-speed-control">
+          <label for="moonSpeed">Moon orbits</label>
+          <input type="range" id="moonSpeed" min="0" max="5" step="0.05" value="1" />
+          <output id="moonSpeedValue" for="moonSpeed">1×</output>
+        </div>
         <div class="scale-control">
           <label for="orbitScale">Orbit spacing</label>
           <select id="orbitScale">
@@ -108,7 +113,7 @@
 
       <div class="control-section">
         <div class="section-title">Explore <span id="resultCount"></span></div>
-        <input type="search" id="searchBodies" placeholder="Search all 51 objects" aria-label="Search all objects" />
+        <input type="search" id="searchBodies" placeholder="Search all 486 objects" aria-label="Search all objects" />
         <select id="bodyGroup" aria-label="Browse objects">
           <option value="Planet">Planets</option>
           <option value="Dwarf planet">Dwarf planets</option>
@@ -117,7 +122,7 @@
           <option value="Moon">All moons</option>
           <option value="all">All objects</option>
         </select>
-        <p class="control-hint">Choose a name to zoom in or Moons to explore a system.</p>
+        <p class="control-hint">Zoom toward a planet to see its moons. Select it again for a close-up.</p>
         <div id="planetControls"></div>
         <p id="emptyResults" hidden>No matches. Try a different name.</p>
       </div>
@@ -180,6 +185,7 @@
         <a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html" target="_blank" rel="noopener">planet tables</a>,
         <a href="https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html" target="_blank" rel="noopener">Small-Body Database</a>
         and <a href="https://ssd.jpl.nasa.gov/sats/elem/" target="_blank" rel="noopener">satellite elements</a>.
+        Moon counts follow the <a href="https://ssd.jpl.nasa.gov/sats/discovery.html" target="_blank" rel="noopener">JPL discovery list</a> (December 2026).
         Moon views align the local reference planes for comparison. Positions drift over time.
         Adapted models and maps from <a href="https://science.nasa.gov/resource/pluto-3d-model/" target="_blank" rel="noopener">NASA VTAD</a>.
         Maps by <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>
@@ -195,21 +201,34 @@
         <button data-layer="showKuiperBelt" aria-pressed="true">Kuiper Belt</button>
       </div>
       <div id="systemView" hidden>
-        <div class="planet-tools">
-          <button id="backToSolar">← Solar system</button>
-          <strong id="systemTitle" aria-live="polite"></strong>
+        <div class="planet-caption">
+          <strong id="systemTitle"></strong>
+          <span id="moonSummary" aria-live="polite"></span>
+        </div>
+        <div class="planet-tools" role="group" aria-label="Moon system">
+          <button id="backToSolar" title="Return to the Solar System (Esc)">← Solar system</button>
+          <button id="moonSelection" hidden></button>
+          <button id="systemSurface">Surface</button>
+          <button id="systemInfo">Info</button>
+          <button id="systemOut" aria-label="Zoom out">−</button>
+          <button id="systemIn" aria-label="Zoom in">+</button>
         </div>
       </div>
       <div id="planetView" hidden>
         <div class="planet-caption">
           <strong id="focusName" aria-live="polite"></strong>
           <span id="surfaceType"></span>
+          <span id="focusMoons"></span>
           <span id="textureStatus" role="status"></span>
           <span>Drag to rotate · Scroll or pinch to zoom</span>
         </div>
+        <div id="moonSpinControl" hidden>
+          <label for="moonSpin">Moon spin</label>
+          <input id="moonSpin" type="range" min="0" max="5" step="0.1" value="1" />
+          <output for="moonSpin" id="moonSpinValue">1×</output>
+        </div>
         <div class="planet-tools" role="group" aria-label="Planet view">
           <button id="backToSystem" title="Back to solar system (Esc)">← System</button>
-          <button id="openMoons" hidden>Moons</button>
           <button id="planetDetails">Info</button>
           <button id="spinPlanet" aria-pressed="false">Auto spin</button>
           <button id="zoomOut" aria-label="Zoom out">−</button>
@@ -260,10 +279,11 @@
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="orbits.js?v=4"></script>
-    <script src="catalog.js?v=4"></script>
-    <script src="debris.js?v=4"></script>
-    <script src="surfaces.js?v=4"></script>
-    <script src="script.js?v=4"></script>
+    <script src="orbits.js?v=5"></script>
+    <script src="satellites.js?v=5"></script>
+    <script src="catalog.js?v=5"></script>
+    <script src="debris.js?v=5"></script>
+    <script src="surfaces.js?v=5"></script>
+    <script src="script.js?v=5"></script>
   </body>
 </html>

@@ -7,7 +7,7 @@ const bodies = []
 const star = { data: Solar.data, get radius () { return this.mesh.scale.x } }
 let solarBodies, activeBodies, debris
 let systemHost = null
-let spaceNav, solarRoutes
+let spaceNav, solarRoutes, voyage
 let solarGroup, moonGroup, flight, solarView
 let moonSpeed = 1
 let moonSpin = 1
@@ -190,13 +190,14 @@ function init () {
   solarGroup.add(sun)
   debris = createDebris(solarGroup, renderer.getPixelRatio())
   createPlanets()
-  createStarField()
+  const sky = createStarField()
   const routes = SpaceRoutes.create()
   const galaxy = routes.add(routes.root, 'Milky Way')
   solarRoutes = routes.addSystem(galaxy, {
     name: 'Solar System', bodies: [star, ...bodies], open: openSolarRoute
   })
   spaceNav = createNavigation(routes, solarRoutes.system)
+  voyage = createSpaceflight(routes, galaxy, solarRoutes.system, sky)
   setupControls()
   setupEventListeners()
   spaceNav.start()
@@ -563,7 +564,9 @@ function createStarField () {
     opacity: 0.8
   })
 
-  scene.add(new THREE.Points(starsGeo, starsMat))
+  const sky = new THREE.Points(starsGeo, starsMat)
+  scene.add(sky)
+  return sky
 }
 
 function browseCatalog () {
@@ -665,6 +668,7 @@ function returnToSystem () {
 // Resolve the complete destination before changing the scene. A direct moon
 // link needs its host and a surface link must not create an extra history step.
 function openSolarRoute (route, animate) {
+  voyage.openSolar(route, animate)
   const body = route.body
   const parent = route.host || body?.host
   const host = parent || (body?.moons?.length ? body : null)
@@ -809,6 +813,8 @@ function setupControls () {
   document.getElementById('backToSolar').addEventListener('click', () => browseSystem(null))
   document.getElementById('systemSurface').addEventListener('click', () => inspectPlanet(systemHost))
   document.getElementById('systemInfo').addEventListener('click', () => showPlanetInfo(systemHost))
+  document.getElementById('solarIn').addEventListener('click', () => zoomBy(1.38))
+  document.getElementById('solarOut').addEventListener('click', () => zoomBy(1 / 1.38))
   document.getElementById('systemIn').addEventListener('click', () => zoomBy(1.28))
   document.getElementById('systemOut').addEventListener('click', () => zoomBy(1 / 1.28))
   moonSelection.addEventListener('click', () => {
@@ -1133,11 +1139,12 @@ function leaveInspection () {
 }
 
 function zoomBy (factor) {
+  if (voyage.active) return voyage.zoom(factor)
   if (inspection) {
     inspection.transition = null
     const max = inspection.planet === star || inspection.planet === planets[4] ? 12 : inspection.planet.data.ringSize ? 7.5 : 3.25
     const next = inspection.zoom * factor
-    if (inspection.planet === star && next < 0.55) return returnToSystem()
+    if (!systemHost && next < 0.55) return returnToSystem()
     if (systemHost && next < 0.55) {
       if (inspection.planet === systemHost) {
         // Preserve apparent size when leaving the 45-degree surface lens.
@@ -1154,6 +1161,10 @@ function zoomBy (factor) {
     selectCameraView(null)
     const min = document.getElementById('orbitScale').value === 'au' ? 0.6 : 4
     const next = start / factor
+    const limit = document.getElementById('orbitScale').value === 'au' ? 222 : 120
+    if (!systemHost && factor < 1 && next > limit) {
+      return spaceNav.go(solarRoutes.system.parent)
+    }
     // Carry the approach into the cloud view when Jupiter fills the frame.
     if (systemHost === planets[4] && !flight && factor > 1 && next < systemHost.radius * 2.05) {
       return inspectPlanet(systemHost)
@@ -1184,6 +1195,7 @@ function setupPointerControls () {
   }
 
   function bodyAt (event) {
+    if (voyage.active) return voyage.pick(event)
     const rect = canvas.getBoundingClientRect()
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
     pointer.y = 1 - ((event.clientY - rect.top) / rect.height) * 2
@@ -1194,10 +1206,12 @@ function setupPointerControls () {
   }
 
   function inspectMesh (target) {
+    if (voyage.active) return voyage.activate(target)
     inspectPlanet(target === sun ? star : activeBodies.find(planet => planet.mesh === target))
   }
 
   function zoomAt (event, factor) {
+    if (voyage.active) return voyage.zoom(factor, event)
     if (!inspection && !flight && factor > 1) {
       const target = bodyAt(event)
       if (target && target !== systemHost?.mesh) {
@@ -1228,6 +1242,10 @@ function setupPointerControls () {
     return true
   }
 
+  const stellarLabels = document.getElementById('stellarLabels')
+  stellarLabels.addEventListener('pointerdown', startTouch)
+  stellarLabels.addEventListener('pointerup', e => touches.delete(e.pointerId))
+  stellarLabels.addEventListener('pointercancel', e => touches.delete(e.pointerId))
   planetLabels.addEventListener('pointerdown', startTouch)
   planetLabels.addEventListener('pointerup', e => touches.delete(e.pointerId))
   planetLabels.addEventListener('pointercancel', e => touches.delete(e.pointerId))
@@ -1254,7 +1272,12 @@ function setupPointerControls () {
       return
     }
     if (!drag) {
-      if (!inspection && e.pointerType === 'mouse') updateTooltip(e, bodyAt(e))
+      if (voyage.active) {
+        canvas.style.cursor = voyage.pick(e) ? 'zoom-in' : ''
+      } else if (!inspection && e.pointerType === 'mouse') {
+        canvas.style.cursor = ''
+        updateTooltip(e, bodyAt(e))
+      }
       return
     }
     if (drag.id !== e.pointerId) return
@@ -1266,7 +1289,9 @@ function setupPointerControls () {
       document.body.classList.add('grabbing')
       selectCameraView(null)
     }
-    if (inspection) {
+    if (voyage.active) {
+      voyage.rotate(dx, dy)
+    } else if (inspection) {
       rotatePlanet(dx, dy)
     } else {
       cameraAngle -= dx * 0.01
@@ -1329,19 +1354,27 @@ function updateTooltip (e, object) {
 
 function handleKeyboard (e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return
-  if (e.target === searchBodies || e.target === datePicker) return
+  if (e.target === searchBodies || e.target === datePicker || e.target.id === 'starSearch') return
   if (document.querySelector('dialog[open]')) return
   if (e.code === 'Space') {
     if (e.target.matches?.('input[type="checkbox"], button, select')) return
     e.preventDefault()
-    if (!e.repeat) togglePause()
+    if (!e.repeat) {
+      if (voyage.exploring) voyage.toggle()
+      else togglePause()
+    }
     return
   }
-  if ((inspection || systemHost) && ['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract'].includes(e.code)) {
+  if (['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract'].includes(e.code)) {
     zoomBy(['Equal', 'NumpadAdd'].includes(e.code) ? 1.15 : 1 / 1.15)
     return
   }
   if (e.repeat) return
+  if (voyage.exploring && !['KeyH', 'KeyF'].includes(e.code)) {
+    if (e.code === 'Escape') voyage.back()
+    else if (e.code === 'KeyR') resetSimulation()
+    return
+  }
   switch (e.code) {
     case 'Escape':
       if (inspection) returnToSystem()
@@ -1628,6 +1661,7 @@ function resizeViewport () {
   camera.zoom = Math.min(1, camera.aspect)
   camera.updateProjectionMatrix()
   renderer.setSize(width, height, false)
+  voyage?.resize()
   updateCameraPosition()
 }
 
@@ -1635,6 +1669,10 @@ function animate () {
   requestAnimationFrame(animate)
 
   const seconds = clock.getDelta()
+  if (voyage.active) {
+    voyage.draw(seconds)
+    return
+  }
   const delta = seconds * globalSpeedMultiplier
   if (!isPaused && !document.hidden && delta > 0) {
     simulationTime += delta

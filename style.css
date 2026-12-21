@@ -1322,3 +1322,168 @@ input:focus {
 #mainPanel {
   animation: slideIn 0.5s ease-out;
 }
+
+/* Interstellar navigation shares the viewport, panel and screen controls. */
+body.arriving :is(#stats, #instructions, #planetLabels, #beltLegend),
+body.atlas :is(#stats, #instructions, #planetLabels, #beltLegend, #systemView, #planetView),
+body:is(.atlas,.moon-system,.inspecting) #solarZoom,
+.location-bar[hidden], #exoControls[hidden], .atlas-tools button[hidden] { display: none; }
+body.controls-hidden:not(.awake) :is(#solarZoom, #atlasHUD, #stellarLabels):not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms;
+}
+body.controls-hidden:not(.awake) #stellarLabels button { pointer-events: none; }
+body.atlas #mainPanel {
+  background: linear-gradient(160deg, #161e36f5, #0d1126f7);
+  font: 14px/1.4 system-ui, sans-serif;
+  scrollbar-width: thin;
+  scrollbar-color: #46607c transparent;
+}
+.atlas-header { margin: 18px 0; }
+.atlas-header h1 {
+  font: 700 23px/1.3 Orbitron, sans-serif;
+  margin: 6px 0;
+  color: #f4f8ff;
+  overflow-wrap: anywhere;
+}
+#atlasType, #starCount {
+  color: #89cfff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+#atlasFacts, #targetFacts, #playbackRate, #orbitNote {
+  font-size: 13px;
+  color: #acbed7;
+  margin: 8px 0 14px;
+}
+#targetFacts { color: #e5f0ff; line-height: 1.65; }
+#galaxyPanel a:not(.atlas-row) { color: #93d9ff; }
+#atlasCredits { padding-top: 16px; margin-top: 18px; border-top: 1px solid #34435c; }
+.atlas-row {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 8px;
+  color: #e9f3ff;
+  border-bottom: 1px solid #809ec827;
+  text-decoration: none;
+}
+.atlas-row:hover, .atlas-row:focus-visible, .atlas-row[aria-current] {
+  background: #203451;
+  border-radius: 9px;
+}
+.atlas-row b { font-weight: 600; overflow-wrap: anywhere; }
+.atlas-row small { display: block; font-size: 12px; color: #a4b6d0; }
+.atlas-row > span:last-child { color: #c0d8f5; font-size: 12px; font-variant-numeric: tabular-nums; }
+.star-icon {
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+  box-shadow: 0 0 10px currentColor;
+  justify-self: center;
+}
+#exoObjects .star-icon { width: 13px; height: 13px; box-shadow: inset -4px -2px 5px #0b0c24a1; }
+#homeStar { background: #42332869; color: #ffdb92; border: 1px solid #b38a495e; border-radius: 10px; margin-bottom: 21px; }
+#homeStar:hover { background: #65482880; }
+#homeStar > span:last-child { font-size: 18px; color: inherit; }
+#starSearch {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  color: white;
+  background: #0c1426;
+  border: 1px solid #495f7c;
+  border-radius: 8px;
+  margin: 7px 0 19px;
+  font: inherit;
+}
+#starSearch::placeholder { color: #9cafca; }
+#starCount { margin-bottom: 5px; }
+#exoControls { display: flex; align-items: center; gap: 10px; }
+#exoRate { min-width: 50px; flex: 1; accent-color: #85ccff; }
+#exoSpeed { min-width: 42px; color: #acdeff; }
+#moreStars, #exoPause, .atlas-tools button {
+  border: 1px solid #415e82;
+  border-radius: 9px;
+  padding: 0 14px;
+  min-height: 38px;
+  color: #d4ebff;
+  font: 600 13px system-ui, sans-serif;
+  background: #17273f;
+  cursor: pointer;
+}
+#moreStars { width: 100%; margin-top: 14px; }
+.atlas-tools {
+  position: absolute;
+  z-index: 9;
+  display: flex;
+  background: #0b1225ea;
+  padding: 4px;
+  gap: 3px;
+  border: 1px solid #445c7b80;
+  border-radius: 13px;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.atlas-tools button { background: transparent; border-color: transparent; }
+#solarZoom { left: 18px; transform: none; }
+#solarZoom button, #atlasOut, #atlasIn { font-size: 21px; width: 38px; padding: 0; }
+#atlasIn, #solarIn { background: #223957; }
+#moreStars:hover, #exoPause:hover, .atlas-tools button:hover { background: #2c496f; }
+#mapScale { position: absolute; bottom: 27px; left: 20px; text-align: center; color: #cbdaf0; font: 12px system-ui, sans-serif; pointer-events: none; }
+#mapScale i { display: block; height: 6px; border: 1px solid #b6c9e6; border-top: 0; margin: 2px auto; }
+#stellarLabels { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+#stellarLabels button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  color: #d5ebff;
+  font: 500 12px/1.25 system-ui, sans-serif;
+  padding: 4px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: #091326c2;
+  cursor: zoom-in;
+  touch-action: none;
+  text-shadow: 0 1px 3px #000;
+}
+#stellarLabels button:not(.orbit-tag)::before {
+  content: '';
+  position: absolute;
+  top: var(--pin-y);
+  left: var(--pin);
+  transform: translate(-50%, -50%);
+  width: 6px;
+  height: 6px;
+  background: #f9feff;
+  border-radius: 50%;
+  box-shadow: 0 0 6px #afd9ff, 0 0 15px #76bfff;
+  outline: 1px solid #c5e8ff73;
+  outline-offset: 4px;
+}
+#stellarLabels .our-star { color: #ffe2a5; font-weight: 700; background: #2d2114ee; border-color: #ffc06b99; }
+#stellarLabels .our-star::before { background: #ffe291 !important; box-shadow: 0 0 11px 3px #ffad49 !important; outline-color: #ffe291 !important; }
+#stellarLabels .galactic-core { color: #fbefd6; pointer-events: none; }
+#stellarLabels button:hover, #stellarLabels .highlight { background: #1d4263; border-color: #86d8ff; }
+#stellarLabels .orbit-tag { background: #050a1c8c; }
+@media (max-width: 1040px) {
+  #solarZoom { top: 10px; left: 8px; bottom: auto; }
+  #solarZoom button { min-height: 33px; width: 32px; }
+  #mapScale { left: 12px; top: 16px; bottom: auto; }
+  .atlas-tools { bottom: 10px; }
+  .atlas-tools button { font-size: 12px; padding: 0 8px; }
+}
+@media (max-width: 660px), (max-width: 1024px) and (orientation: portrait) {
+  #galaxyPanel .atlas-header { margin: 10px 0; }
+  .atlas-header h1 { font-size: 19px; }
+  #homeStar { margin-bottom: 12px; }
+  #stellarLabels button { font-size: 11px; }
+}

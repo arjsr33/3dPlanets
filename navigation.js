@@ -17,7 +17,7 @@ function createNavigation (routes, home) {
 
   function breadcrumbs (container, route) {
     container.replaceChildren()
-    for (const part of SpaceRoutes.trail(route)) {
+    for (const part of SpaceRoutes.trail(route).slice(1)) {
       const item = link(part)
       if (part === route) item.setAttribute('aria-current', 'page')
       container.append(item)
@@ -65,7 +65,9 @@ function createNavigation (routes, home) {
       .filter(part => part === route || (part.open && !part.host && !part.group))
       .map(part => part.name).reverse()
     document.title = names.join(' · ') + ' | Space Explorer'
-    breadcrumbs(document.getElementById('locationPath'), route)
+    const trail = document.getElementById('locationPath')
+    trail.parentElement.hidden = route === home
+    breadcrumbs(trail, route)
     if (!returning) route.open(route, animate)
   }
 
@@ -75,7 +77,7 @@ function createNavigation (routes, home) {
   }
 
   function restore () {
-    const route = location.hash ? routes.resolve(location.hash) : home
+    const route = !location.hash || location.hash === routes.root.href ? home : routes.resolve(location.hash)
     if (route && route.href !== location.hash) history.replaceState(null, '', route.href)
     if (route !== current) display(route, false)
   }

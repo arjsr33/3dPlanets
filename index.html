@@ -6,9 +6,9 @@
     <title>Solar System Explorer - Interactive 3D Simulation</title>
     <meta
       name="description"
-      content="Explore our solar system with this interactive 3D simulation. Control planet speeds, zoom, and learn about celestial bodies."
+      content="Explore the Solar System in 3D, zoom out to the Milky Way and visit thousands of stars and exoplanets from the NASA Exoplanet Archive."
     />
-    <link rel="stylesheet" href="style.css?v=10" />
+    <link rel="stylesheet" href="style.css?v=11" />
     <link rel="stylesheet" href="vendor/orbitron.css" />
     <link
       rel="icon"
@@ -53,7 +53,7 @@
 
     <!-- Main Control Panel -->
     <div id="mainPanel">
-      <div class="location-bar">
+      <div class="location-bar" hidden>
         <nav id="locationPath" class="location-path" aria-label="Current location"></nav>
         <button id="copyLocation" aria-label="Copy link to current location" title="Copy link to current location">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -62,6 +62,44 @@
         </button>
         <span id="copyStatus" role="status"></span>
       </div>
+      <div id="galaxyPanel" hidden>
+        <header class="atlas-header">
+          <div id="atlasType"></div>
+          <h1 id="atlasName"></h1>
+          <p id="atlasFacts"></p>
+        </header>
+        <div id="galaxyList">
+          <a id="homeStar" class="atlas-row">
+            <span class="star-icon"></span>
+            <span><b>Solar System</b><small>Orion Spur · 26,000 ly from center</small></span>
+            <span aria-hidden="true">→</span>
+          </a>
+          <label for="starSearch">Explore star systems</label>
+          <input type="search" placeholder="Find a star or exoplanet" id="starSearch" />
+          <div id="starCount"></div>
+          <div id="starResults"></div>
+          <button id="moreStars" type="button">Show more</button>
+        </div>
+        <div id="exoPanel" hidden>
+          <div id="targetFacts"></div>
+          <div id="exoControls">
+            <button id="exoPause" type="button">Pause</button>
+            <input type="range" id="exoRate" value="0" min="-3" max="3" step="1" aria-label="Orbit playback speed" />
+            <output for="exoRate" id="exoSpeed">1×</output>
+          </div>
+          <div id="playbackRate"></div>
+          <div id="exoObjects"></div>
+          <p id="orbitNote"></p>
+          <a id="archiveLink" target="_blank" rel="noopener">View NASA system data ↗</a>
+        </div>
+        <div class="sources" id="atlasCredits">
+          <a href="https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html" target="_blank" rel="noopener">NASA Exoplanet Archive</a>
+          · December 2026 snapshot of hosts with distance estimates. The mapped systems are a sample of the Milky Way.
+          <a href="https://www.jpl.nasa.gov/images/pia10748-our-milky-way-gets-a-makeover-artist-concept/" target="_blank" rel="noopener">Galaxy illustration</a>
+          by NASA/JPL-Caltech/R. Hurt (SSC/Caltech). Only catalogued hosts are selectable.
+        </div>
+      </div>
+      <div id="solarPanel">
       <div class="panel-header">
         <h1>🌌 Solar System Explorer</h1>
         <p class="subtitle">8 planets · 465 moons · 13 small worlds</p>
@@ -202,9 +240,24 @@
         DAMIT and Solar System Scope assets use
         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
       </div>
+      </div>
     </div>
 
     <div id="viewport">
+      <div class="atlas-tools" id="solarZoom" role="group" aria-label="Zoom through space">
+        <button id="solarOut" aria-label="Zoom out toward the Milky Way" title="Zoom out toward the Milky Way">−</button>
+        <button id="solarIn" aria-label="Zoom in" title="Zoom in">+</button>
+      </div>
+      <div id="stellarLabels" hidden></div>
+      <div id="atlasHUD" hidden>
+        <div id="mapScale"><span></span><i></i></div>
+        <div class="atlas-tools" role="group" aria-label="Space navigation">
+          <button id="atlasBack"></button>
+          <button id="nearby">Nearby stars</button>
+          <button id="atlasOut" aria-label="Zoom out">−</button>
+          <button id="atlasIn" aria-label="Zoom in">+</button>
+        </div>
+      </div>
       <div id="planetLabels"></div>
       <div id="beltLegend" role="group" aria-label="Belt visibility">
         <button data-layer="showAsteroidBelt" aria-pressed="true">Asteroid belt</button>
@@ -328,22 +381,27 @@
     <div id="instructions">
       <div class="instruction-item">🖱️ Drag to rotate camera</div>
       <div class="instruction-item">🎯 Select a name to zoom in</div>
-      <div class="instruction-item">⚡ Scroll to zoom</div>
+      <div class="instruction-item">Scroll out to the Milky Way</div>
       <div class="instruction-item">⌨️ Press SPACE to pause</div>
     </div>
 
     <script src="vendor/three-r128.min.js"></script>
-    <script src="orbits.js?v=10"></script>
-    <script src="satellites.js?v=10"></script>
-    <script src="appearance.js?v=10"></script>
-    <script src="catalog.js?v=10"></script>
-    <script src="debris.js?v=10"></script>
-    <script src="jupiter.js?v=10"></script>
-    <script src="surfaces.js?v=10"></script>
-    <script src="solar-motion.js?v=10"></script>
-    <script src="solar.js?v=10"></script>
-    <script src="routes.js?v=10"></script>
-    <script src="navigation.js?v=10"></script>
-    <script src="script.js?v=10"></script>
+    <script src="orbits.js?v=11"></script>
+    <script src="satellites.js?v=11"></script>
+    <script src="appearance.js?v=11"></script>
+    <script src="catalog.js?v=11"></script>
+    <script src="debris.js?v=11"></script>
+    <script src="jupiter.js?v=11"></script>
+    <script src="surfaces.js?v=11"></script>
+    <script src="solar-motion.js?v=11"></script>
+    <script src="solar.js?v=11"></script>
+    <script src="routes.js?v=11"></script>
+    <script src="navigation.js?v=11"></script>
+    <script src="exoplanets.js?v=11"></script>
+    <script src="stellar.js?v=11"></script>
+    <script src="galaxy.js?v=11"></script>
+    <script src="extrasolar.js?v=11"></script>
+    <script src="spaceflight.js?v=11"></script>
+    <script src="script.js?v=11"></script>
   </body>
 </html>

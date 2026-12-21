@@ -1354,7 +1354,7 @@ function updateTooltip (e, object) {
 
 function handleKeyboard (e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return
-  if (e.target === searchBodies || e.target === datePicker || e.target.id === 'starSearch') return
+  if (e.target === searchBodies || e.target === datePicker || e.target.id === 'starSearch' || e.target.id === 'holeSearch') return
   if (document.querySelector('dialog[open]')) return
   if (e.code === 'Space') {
     if (e.target.matches?.('input[type="checkbox"], button, select')) return

@@ -42,13 +42,24 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
     }
   }
 
+  const beyond = createBeyond(routes, galaxy, beginBeyond, labelSet, go, reduced)
+  function beginBeyond () {
+    if (!map || destination) openMap(false)
+    else {
+      travel(full, 0)
+      showPanel()
+    }
+    return map
+  }
+
   function openMap (animate) {
+    if (beyond.active) beyond.returnHome(animate)
     selectCameraView(null)
     if (systemHost || inspection) switchSystem(null)
     departing = destination || home
     if (departing !== home) exo.select(null, false)
     focus = departing
-    if (!map) map = createGalacticMap(home, hosts, sky, renderer.getPixelRatio())
+    if (!map) map = createGalacticMap(home, hosts, sky, renderer.getPixelRatio(), beyond.core)
     anchor.copy(focus.point)
     destination = null
     selected = highlight = null
@@ -58,6 +69,7 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
   }
 
   function enter (host, item, animate) {
+    if (beyond.active) beyond.leave()
     const fromMap = !destination
     const changed = destination !== host
     if (host !== home) {
@@ -183,6 +195,8 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
     labels.replaceChildren()
     el('mainPanel').scrollTop = 0
     if (solar) return
+    el('atlasCredits').hidden = false
+    el('nearby').textContent = 'Nearby stars'
     el('galaxyList').hidden = !!destination
     el('exoPanel').hidden = !destination
     el('nearby').hidden = !!destination
@@ -210,14 +224,15 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
       if (button.item !== star || button.inSystem !== !!destination) {
         button.inSystem = !!destination
         button.item = star
-        button.className = star === home ? 'our-star' : star.core ? 'galactic-core' : destination ? 'orbit-tag' : ''
-        button.textContent = star.name
-        button.disabled = !!star.core
+        button.className = star === home ? 'our-star' : star.member ? (star.id === 'mw' ? 'member home-galaxy' : 'member') :
+          star.blackHole ? 'black-hole' + (star.neighbors || star.proxy ? ' estimated' : '') : destination ? 'orbit-tag' : ''
+        button.textContent = star.short || star.name
+        button.disabled = false
         button.onclick = () => go(star === destination ? star.star : star.route)
         button.title = star.distance ? distance(star) + ' from the Sun' : star.name
       }
       button.classList.toggle('highlight', star === highlight)
-      const width = Math.min(w - 12, star.name.length * 6.7 + 22)
+      const width = Math.min(w - 12, (star.short || star.name).length * 6.7 + 22)
       const left = labelX ?? Math.max(4, Math.min(w - width - 4, x - width / 2))
       let top = labelY ?? y + radius + 6
       if (destination) {
@@ -232,6 +247,7 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
   }
 
   function draw (dt) {
+    if (beyond.active) return beyond.draw()
     const t = journey ? Math.min(1, (performance.now() - journey.start) / journey.duration) : 1
     if (journey) {
       const u = t * t * (3 - 2 * t)
@@ -283,20 +299,26 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
     const rect = renderer.domElement.getBoundingClientRect()
     const x = event.clientX - rect.left
     const y = event.clientY - rect.top
+    if (beyond.active) return beyond.pick(x, y)
     if (!destination) return map.pick(x, y, 13)
     if (destination !== home) return exo.pick(x, y, rect.width, rect.height)
   }
 
   function activate (item) {
-    if (item && !item.core) go(item === destination ? item.star : item.route)
+    if (item) go(item === destination ? item.star : item.route)
   }
 
   function zoom (factor, event) {
+    if (beyond.active) return beyond.zoomBy(factor, event)
     if (!destination) {
-      if (factor < 1 && target === full) return
+      if (factor < 1 && target === full) {
+        if (!journey) go(beyond.group)
+        return
+      }
       const now = performance.now()
       if (factor > 1 && now - lastWheel > 480) focus = pick(event) || focus
       lastWheel = now
+      if (focus.blackHole && factor > 1) return activate(focus)
       const base = journey && journey.duration > 500 && factor > 1 ? Math.max(1, level) : target
       const next = Math.min(full, base - Math.log(factor) * 4.6)
       if (next < .6) return activate(focus)
@@ -314,21 +336,24 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
   }
 
   function back () {
+    if (beyond.active) return beyond.back()
     if (!destination) go(home.route)
     else go(selected ? destination.route : galaxy)
   }
 
   Stellar.register(routes, galaxy, hosts, enter)
   galaxy.open = (route, animate) => openMap(animate)
-  renderer.domElement.addEventListener('webglcontextrestored', () => map?.invalidate())
+  renderer.domElement.addEventListener('webglcontextrestored', () => { map?.invalidate(); beyond.invalidate() })
   el('homeStar').href = solarRoute.href
   el('atlasBack').onclick = () => {
+    if (beyond.active) return beyond.back()
     if (destination) return back()
     focus = home
     map.reset()
     travel(full, 1300)
   }
   el('nearby').onclick = () => {
+    if (beyond.active) return beyond.reset()
     focus = home
     map.reset()
     travel(Math.log(115), 1550)
@@ -348,10 +373,14 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
     get active () { return destination !== home || level > local },
     get exploring () { return destination !== home },
     openSolar, draw, zoom, pick, activate, back,
-    resize () { map?.invalidate() },
-    toggle () { if (destination && destination !== home) el('exoPause').click() },
+    resize () { map?.invalidate(); beyond.invalidate() },
+    toggle () {
+      if (beyond.active) beyond.toggle()
+      else if (destination && destination !== home) el('exoPause').click()
+    },
     rotate (dx, dy) {
-      if (!destination) map.rotate(dx, dy)
+      if (beyond.active) beyond.rotate(dx, dy)
+      else if (!destination) map.rotate(dx, dy)
       else if (destination !== home) exo.rotate(dx, dy)
     }
   }

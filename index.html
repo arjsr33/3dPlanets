@@ -8,7 +8,7 @@
       name="description"
       content="Explore the Solar System in 3D, zoom out to the Milky Way and visit thousands of stars and exoplanets from the NASA Exoplanet Archive."
     />
-    <link rel="stylesheet" href="style.css?v=11" />
+    <link rel="stylesheet" href="style.css?v=12" />
     <link rel="stylesheet" href="vendor/orbitron.css" />
     <link
       rel="icon"
@@ -68,7 +68,12 @@
           <h1 id="atlasName"></h1>
           <p id="atlasFacts"></p>
         </header>
+        <div id="deepPanel" hidden></div>
         <div id="galaxyList">
+          <div class="catalog-links">
+            <a href="#/local-group">Local Group ↗</a>
+            <a href="#/milky-way/black-holes">Black holes ↗</a>
+          </div>
           <a id="homeStar" class="atlas-row">
             <span class="star-icon"></span>
             <span><b>Solar System</b><small>Orion Spur · 26,000 ly from center</small></span>
@@ -248,6 +253,7 @@
         <button id="solarOut" aria-label="Zoom out toward the Milky Way" title="Zoom out toward the Milky Way">−</button>
         <button id="solarIn" aria-label="Zoom in" title="Zoom in">+</button>
       </div>
+      <div id="deepSky" hidden></div>
       <div id="stellarLabels" hidden></div>
       <div id="atlasHUD" hidden>
         <div id="mapScale"><span></span><i></i></div>
@@ -386,22 +392,26 @@
     </div>
 
     <script src="vendor/three-r128.min.js"></script>
-    <script src="orbits.js?v=11"></script>
-    <script src="satellites.js?v=11"></script>
-    <script src="appearance.js?v=11"></script>
-    <script src="catalog.js?v=11"></script>
-    <script src="debris.js?v=11"></script>
-    <script src="jupiter.js?v=11"></script>
-    <script src="surfaces.js?v=11"></script>
-    <script src="solar-motion.js?v=11"></script>
-    <script src="solar.js?v=11"></script>
-    <script src="routes.js?v=11"></script>
-    <script src="navigation.js?v=11"></script>
-    <script src="exoplanets.js?v=11"></script>
-    <script src="stellar.js?v=11"></script>
-    <script src="galaxy.js?v=11"></script>
-    <script src="extrasolar.js?v=11"></script>
-    <script src="spaceflight.js?v=11"></script>
-    <script src="script.js?v=11"></script>
+    <script src="orbits.js?v=12"></script>
+    <script src="satellites.js?v=12"></script>
+    <script src="appearance.js?v=12"></script>
+    <script src="catalog.js?v=12"></script>
+    <script src="debris.js?v=12"></script>
+    <script src="jupiter.js?v=12"></script>
+    <script src="surfaces.js?v=12"></script>
+    <script src="solar-motion.js?v=12"></script>
+    <script src="solar.js?v=12"></script>
+    <script src="routes.js?v=12"></script>
+    <script src="navigation.js?v=12"></script>
+    <script src="exoplanets.js?v=12"></script>
+    <script src="stellar.js?v=12"></script>
+    <script src="galaxy.js?v=12"></script>
+    <script src="extrasolar.js?v=12"></script>
+    <script src="local-group.js?v=12"></script>
+    <script src="black-holes.js?v=12"></script>
+    <script src="lensing.js?v=12"></script>
+    <script src="beyond.js?v=12"></script>
+    <script src="spaceflight.js?v=12"></script>
+    <script src="script.js?v=12"></script>
   </body>
 </html>

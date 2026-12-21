@@ -1,0 +1,98 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const path = require('node:path')
+const sky = require('../stellar')
+const group = require('../local-group').members(sky)
+const locate = require('../beyond')
+const catalogue = require('../black-holes')
+const photonTable = require('../lensing')
+const routes = require('../routes')
+const objects = locate(catalogue, sky)
+
+function asset (name) {
+  const file = readFileSync(path.join(__dirname, '..', 'textures', 'galaxies', name + '.webp'))
+  assert.equal(file.toString('ascii', 8, 12), 'WEBP')
+  assert.equal(file.readUInt32LE(4) + 8, file.length)
+}
+
+test('eight Local Group members have complete previews and science images', () => {
+  assert.equal(group.length, 8)
+  for (const g of group) {
+    asset(g.id + '-small')
+    for (const [, id, aspect, scale, credit, url] of g.photos || []) {
+      asset(id)
+      asset(id + '-small')
+      assert.ok(aspect > 0 && scale > 0 && credit && url.startsWith('https://'))
+    }
+  }
+  for (const o of objects.filter(b => b.image)) asset(o.image)
+})
+
+test('galaxy positions preserve heliocentric distances, including the Magellanic Clouds', () => {
+  const [mw, m31, m33, lmc, smc] = group
+  assert.deepEqual(mw.position, [0, 0, 0])
+  assert.ok(m31.distance > 2.5e6 && m31.distance < 2.52e6)
+  assert.ok(m33.distance > m31.distance && lmc.distance < smc.distance)
+  for (const o of [...group.slice(1), ...objects.filter(b => b.position)]) {
+    const [x, y, z] = o.position
+    assert.ok(Math.abs(Math.hypot(x, y, z - sky.centerDistance) - o.distance) < .0001)
+  }
+})
+
+test('all black holes and events resolve uniquely without assigning a sky direction to merger summaries', () => {
+  const map = routes.create()
+  const directory = map.add(map.root, 'Black holes')
+  for (const item of objects) {
+    const route = map.add(directory, item.name, { target: item })
+    assert.equal(map.resolve(route.href).target, item)
+    assert.equal(!!item.position, item.kind !== 'Merger')
+  }
+  assert.deepEqual(map.resolve('#/black-holes/sagittarius-a').target.position, [0, 0, 0])
+  assert.equal(map.resolve('#/black-holes/gw150914').target.kind, 'Merger')
+  assert.equal(objects.filter(o => o.source === 'Gaia DR4' && o.kind === 'Dormant binary').length, 26)
+  assert.equal(objects.filter(o => o.grade).length, 100)
+})
+
+test('a missing depth uses five independent X-ray binaries and stays within the donor range', () => {
+  const estimated = objects.filter(o => o.neighbors)
+  assert.equal(estimated.length, 46)
+  for (const o of estimated) {
+    assert.equal(o.neighbors.length, 5)
+    assert.ok(o.spread[0] <= o.pc && o.pc <= o.spread[1])
+    assert.equal(catalogue.find(x => x.name === o.name).pc, undefined)
+    for (const name of o.neighbors) {
+      const d = objects.find(item => item.name === name)
+      assert.ok(d.pc && !d.proxy && !d.neighbors && ['A', 'B'].includes(d.grade))
+    }
+  }
+  assert.equal(objects.find(o => o.name === 'Cygnus X-1').pc, 2220)
+})
+
+test('angular neighbor weighting handles the longitude wrap and excludes candidates', () => {
+  const example = [359, 1, 2, 3, 4, 180, 0].map((l, i) => ({
+    name: String(i), lb: [l, 0], host: 'mw', grade: i === 6 ? 'C' : 'A', pc: 1000 + i * 10
+  }))
+  const result = locate([...example, { host: 'mw', lb: [0, 0] }], sky).at(-1)
+  assert.deepEqual(result.neighbors.slice().sort(), ['0', '1', '2', '3', '4'])
+  assert.ok(result.pc < 1020)
+})
+
+test('Schwarzschild rays are captured below the critical impact parameter and escape above it', () => {
+  const { bytes, width, height } = photonTable(512, 128)
+  const end = i => bytes[4 * (i + width * (height - 1))]
+  assert.equal(end(249), 255)
+  assert.equal(end(263), 0)
+  assert.equal(end(511), 0)
+  // The weak-field deflection tends to 4M/b for b much greater than M.
+  const sinExit = bytes[4 * 511 + 3] / 127.5 - 1
+  assert.ok(Math.abs(sinExit + 4 / (90 + Math.sqrt(27))) < .01)
+})
+
+test('nuclei lacking source coordinates have distinct resolved sky directions', () => {
+  const resolved = objects.filter(b => b.sesame)
+  assert.equal(resolved.length, 25)
+  assert.equal(new Set(resolved.map(b => b.lb.join(','))).size, resolved.length)
+  const g1 = resolved.find(b => b.name === 'G1')
+  assert.ok(Math.abs(g1.lb[0] - group[1].l) < 4 && Math.abs(g1.lb[1] - group[1].b) < 4)
+})

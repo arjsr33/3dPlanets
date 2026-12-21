@@ -1487,3 +1487,90 @@ body.atlas #mainPanel {
   #homeStar { margin-bottom: 12px; }
   #stellarLabels button { font-size: 11px; }
 }
+
+/* Local Group and the black hole catalogue */
+#deepSky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; }
+#deepSky :is(.galaxy-image,.eht-image,.bh-dot) { position: absolute; top: 0; left: 0; }
+.galaxy-image {
+  mask-image: radial-gradient(ellipse closest-side, #000 18%, #000c 45%, transparent 100%);
+  filter: brightness(1.6) saturate(1.2);
+}
+.galaxy-image.expanded {
+  mask-image: radial-gradient(ellipse closest-side, #000 62%, #000e 74%, transparent 100%);
+  filter: none;
+}
+.eht-image {
+  mask-image: radial-gradient(ellipse closest-side, #000 58%, transparent 100%);
+}
+.catalog-links,.deep-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 14px; }
+.catalog-links a,.deep-action,.deep-actions button {
+  font: 600 12px system-ui, sans-serif;
+  color: #cfe3ff;
+  cursor: pointer;
+  text-decoration: none;
+  background: #1c3049;
+  padding: 9px 11px;
+  border: 1px solid #3e5471;
+  border-radius: 7px;
+}
+.catalog-links a { flex: 1; text-align: center; }
+.deep-actions button[aria-pressed=true],.deep-actions button:hover,.catalog-links a:hover,.deep-action:hover {
+  background: #325073;
+  border-color: #78b9fd;
+}
+.deep-note { font-size: 13px; line-height: 1.55; color: #aebfd8; margin: 12px 0; }
+.deep-source { display: block; margin: 10px 0; }
+.deep-action:not([hidden]) { display: block; width: 100%; margin: 14px 0; text-align: center; }
+#deepPanel .deep-row { grid-template-columns: 30px minmax(0,1fr) auto; gap: 9px; padding: 10px 3px; }
+#deepPanel .deep-row img { width: 35px; height: 35px; object-fit: contain; border-radius: 50%; }
+#deepPanel .deep-row:hover { background: #233651; }
+.deep-facts { margin: 14px 0; font-size: 13px; display: grid; grid-template-columns: 1fr auto; }
+.deep-facts > * { padding: 8px 0; margin: 0; border-bottom: 1px solid #bacceb22; }
+.deep-facts dt { color: #acbfd8; }
+.deep-facts dd { text-align: right; }
+#stellarLabels .member { color: white; background: #0c172ddd; border-color: #abcfff4d; }
+#stellarLabels .member::before { display: none; }
+#stellarLabels .home-galaxy { color: #ffe497; border-color: #e1bd7177; }
+#stellarLabels .black-hole { color: #f3ddff; background: #241632ed; border-color: #ac74cf98; }
+.hole-icon,.bh-dot,#stellarLabels .black-hole::before {
+  --glow: #c499ff;
+  background: #050710 !important;
+  border-radius: 50%;
+  border: 1px solid var(--glow);
+  box-shadow: 0 0 6px var(--glow) !important;
+  outline-color: var(--glow) !important;
+}
+#stellarLabels .estimated::before,.estimated { --glow: #ffbb63; }
+#stellarLabels .estimated { border-color: var(--glow); color: #ffdbac; }
+.hole-icon { width: 14px; height: 14px; margin: auto; }
+.bh-dot { width: 7px; height: 7px; }
+.depth-toggle { display: flex; align-items: center; gap: 8px; color: #ffdaab; font-size: 13px; }
+#holeSearch { color: #fff; font: inherit; background: #101a30; padding: 11px; width: 100%; border: 1px solid #465977; border-radius: 9px; }
+.hole-diagram {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(53%, 41vh);
+  text-align: center;
+  font: 14px/1.5 system-ui, sans-serif;
+  color: #dac6f3;
+}
+.hole-diagram .horizon {
+  margin: 18px auto;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: black;
+  border: 1px solid #d7b2ff;
+  box-shadow: 0 0 25px #7f44bf99, 0 0 75px #7a46ad55;
+}
+.diameter { border: 1px solid #c499ff; border-bottom: none; padding-top: 6px; color: #fff; }
+.mass-bar { background: #bd95ed; border-radius: 3px; height: 8px; margin: 10px auto; }
+@media (max-width: 660px) {
+  .catalog-links a { padding: 9px 3px; }
+  #deepPanel .deep-row { padding: 7px 3px; }
+  .deep-actions button { padding: 7px; }
+}
+
+.galaxy-image:not(.loaded) { visibility: hidden; }
+.galaxy-image:not(.expanded) { filter: brightness(1.25) saturate(1.1); }

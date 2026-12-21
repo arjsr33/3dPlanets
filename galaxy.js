@@ -1,5 +1,5 @@
 // A face-on map plus a volume of stars colored by the underlying spiral arms.
-function createGalacticMap (home, hosts, sky, pixelRatio) {
+function createGalacticMap (home, hosts, sky, pixelRatio, core) {
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(48, 1, .01, 500000)
   const center = new THREE.Vector3()
@@ -119,18 +119,19 @@ function createGalacticMap (home, hosts, sky, pixelRatio) {
   let visible = []
   let markers = []
   let previous
-  const core = { name: 'Galactic center', point: new THREE.Vector3(), core: true }
-  function draw (renderer, span, focus, highlight, opacity, anchor) {
+  core.core = true
+  function draw (renderer, span, focus, highlight, opacity, anchor, group) {
     const { clientWidth: w, clientHeight: h } = renderer.domElement
     // The map is static between gestures. Keep the last frame until a
     // projection, highlight or texture changes. Always draw during blending.
     const view = [w, h, tilt, azimuth, span, focus, highlight, anchor.x, anchor.y, anchor.z, map.version]
-    if (previous && view.every((v, i) => v === previous[i])) return null
-    previous = span > 1 ? view : null
+    if (!group && previous && view.every((v, i) => v === previous[i])) return null
+    previous = !group && span > 1 ? view : null
     const short = Math.min(w, h)
     const d = span * .5 / Math.tan(camera.fov * Math.PI / 360)
     center.copy(anchor).multiplyScalar(1 - THREE.MathUtils.smoothstep(span, 45000, 142000))
-    camera.position.copy(eye.setFromSphericalCoords(d, tilt, azimuth)).add(center)
+    if (group) center.copy(group.center)
+    camera.position.copy(eye.setFromSphericalCoords(d, group?.tilt ?? tilt, group?.yaw ?? azimuth)).add(center)
     camera.aspect = w / h
     camera.zoom = Math.min(1, camera.aspect)
     camera.near = d * .002
@@ -143,7 +144,14 @@ function createGalacticMap (home, hosts, sky, pixelRatio) {
     extent.value = THREE.MathUtils.smoothstep(Math.log(span), 6.7, 11.4)
     disc.visible = dust.visible = extent.value > 0
     brightness.value = opacity * (1 - THREE.MathUtils.smoothstep(Math.log(span), 4.8, 10.6) * .985)
+    if (group) {
+      extent.value *= group.fade
+      brightness.value = 0
+      field.material.opacity *= group.fade
+    }
+    pins.visible = !group
     renderer.render(scene, camera)
+    if (group) return group.project(camera, w, h, d)
 
     // Project catalogue positions for both hit testing and label decluttering.
     visible = []
@@ -196,7 +204,7 @@ function createGalacticMap (home, hosts, sky, pixelRatio) {
   }
 
   function pick (x, y, radius) {
-    const label = markers.find(r => !r.star.core && Math.hypot(x - r.x, y - r.y) < radius)
+    const label = markers.find(r => Math.hypot(x - r.x, y - r.y) < radius)
     if (label) return label.star
     if (brightness.value < .13) return null
     let picked = null
@@ -218,5 +226,5 @@ function createGalacticMap (home, hosts, sky, pixelRatio) {
   function invalidate () {
     previous = null
   }
-  return { draw, pick, rotate, invalidate, reset () { azimuth = 0; tilt = .46; invalidate() } }
+  return { draw, pick, rotate, invalidate, get angles () { return { tilt, yaw: azimuth } }, reset () { azimuth = 0; tilt = .46; invalidate() } }
 }

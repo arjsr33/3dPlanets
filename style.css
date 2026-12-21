@@ -439,6 +439,111 @@ body.controls-hidden:not(.awake) canvas {
   background: rgba(100, 200, 255, 0.8);
 }
 
+.location-bar {
+  position: sticky;
+  top: -20px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -20px -20px 16px;
+  padding: 6px 10px 6px 16px;
+  background: #12172d;
+  border-bottom: 1px solid #64c8ff36;
+}
+.location-path {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1;
+  font: 500 13px/1.4 system-ui, sans-serif;
+}
+.location-path a {
+  padding: 4px 0;
+  color: #94cff7;
+  white-space: nowrap;
+}
+.location-path a + a::before {
+  content: '›';
+  color: #7788a7;
+  margin: 0 6px;
+}
+.location-path a[aria-current] { color: #fff; font-weight: 600; }
+.location-bar button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid #375276;
+  background: #1c2b45;
+  font: 22px system-ui, sans-serif;
+  color: #a2deff;
+  cursor: pointer;
+}
+.location-bar svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  width: 17px;
+}
+#copyStatus:not(:empty) {
+  position: absolute;
+  right: 10px;
+  top: calc(100% + 4px);
+  padding: 6px 10px;
+  background: #18565a;
+  color: #fff;
+  font: 13px system-ui, sans-serif;
+  border-radius: 6px;
+}
+#spaceDirectory {
+  margin: auto;
+  color: #e5f1ff;
+  background: linear-gradient(135deg, #191f39, #0d1022);
+  border: 1px solid #395378;
+  border-radius: 16px;
+  width: min(480px, 92vw);
+  max-height: 90dvh;
+  padding: 20px;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+#spaceDirectory::backdrop { background: #010414ce; backdrop-filter: blur(6px); }
+#directoryTitle { font: 700 21px 'Orbitron', monospace; outline: none; }
+#directoryHint { color: #b2c2dc; margin: 6px 0 16px; }
+#spaceDestinations > div {
+  border: 1px solid #395378;
+  background: #1b2842;
+  border-radius: 10px;
+  margin-top: 10px;
+}
+.destination {
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: white;
+  font-size: 16px;
+  font-weight: 600;
+}
+.destination::after { content: '→'; color: #9cd8fb; }
+.destinations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+.destinations a {
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #112039;
+  color: #a2deff;
+}
+.location-path a, #spaceDestinations a, .planet-info, .moon-btn { text-decoration: none; }
+.location-path a:hover, #spaceDestinations a:hover, .planet-info:hover .planet-name { color: #fff; text-decoration: underline; }
+.location-bar button:hover { background: #2c4469; }
+a:focus-visible { outline: 2px solid #82ceff; outline-offset: 2px; }
+
 .panel-header {
   text-align: center;
   margin-bottom: 25px;
@@ -810,7 +915,7 @@ body.controls-hidden:not(.awake) canvas {
   box-shadow: 0 0 10px rgba(100, 200, 255, 0.3);
 }
 
-.planet-info[aria-pressed='true'] .planet-name {
+.planet-info[aria-current='page'] .planet-name {
   color: #83d4fc;
 }
 
@@ -1138,6 +1243,12 @@ body.controls-hidden:not(.awake) canvas {
     width: auto;
     height: 38%;
     padding: 12px;
+  }
+
+  #mainPanel .location-bar {
+    top: -12px;
+    margin: -12px -12px 12px;
+    padding: 4px 8px 4px 12px;
   }
 
   .panel-header,

@@ -8,13 +8,8 @@
       name="description"
       content="Explore our solar system with this interactive 3D simulation. Control planet speeds, zoom, and learn about celestial bodies."
     />
-    <link rel="stylesheet" href="style.css?v=9" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="stylesheet" href="style.css?v=10" />
+    <link rel="stylesheet" href="vendor/orbitron.css" />
     <link
       rel="icon"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌌</text></svg>"
@@ -58,6 +53,15 @@
 
     <!-- Main Control Panel -->
     <div id="mainPanel">
+      <div class="location-bar">
+        <nav id="locationPath" class="location-path" aria-label="Current location"></nav>
+        <button id="copyLocation" aria-label="Copy link to current location" title="Copy link to current location">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7 .2l3-3a5 5 0 0 0-7-7l-1.6 1.6M14 11a5 5 0 0 0-7-.2l-3 3a5 5 0 0 0 7 7l1.6-1.6" />
+          </svg>
+        </button>
+        <span id="copyStatus" role="status"></span>
+      </div>
       <div class="panel-header">
         <h1>🌌 Solar System Explorer</h1>
         <p class="subtitle">8 planets · 465 moons · 13 small worlds</p>
@@ -115,7 +119,8 @@
         <div class="section-title">Explore <span id="resultCount"></span></div>
         <input type="search" id="searchBodies" placeholder="Search all 487 objects" aria-label="Search all objects" />
         <select id="bodyGroup" aria-label="Browse objects">
-          <option value="Planet">Sun and planets</option>
+          <option value="overview">Sun and planets</option>
+          <option value="Planet">Planets</option>
           <option value="Dwarf planet">Dwarf planets</option>
           <option value="Asteroid">Asteroids</option>
           <option value="Comet">Comets</option>
@@ -276,6 +281,16 @@
       </div>
     </div>
 
+    <dialog id="spaceDirectory" aria-labelledby="directoryTitle">
+      <div class="location-bar">
+        <nav id="directoryPath" class="location-path" aria-label="Browse space"></nav>
+        <button id="closeDirectory" aria-label="Return to explorer" title="Return to explorer">×</button>
+      </div>
+      <h2 id="directoryTitle" tabindex="-1"></h2>
+      <p id="directoryHint"></p>
+      <div id="spaceDestinations"></div>
+    </dialog>
+
     <!-- Planet Info Modal -->
     <dialog id="planetModal" class="modal" aria-labelledby="modalTitle">
       <div class="modal-content">
@@ -317,16 +332,18 @@
       <div class="instruction-item">⌨️ Press SPACE to pause</div>
     </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="orbits.js?v=9"></script>
-    <script src="satellites.js?v=9"></script>
-    <script src="appearance.js?v=9"></script>
-    <script src="catalog.js?v=9"></script>
-    <script src="debris.js?v=9"></script>
-    <script src="jupiter.js?v=9"></script>
-    <script src="surfaces.js?v=9"></script>
-    <script src="solar-motion.js?v=9"></script>
-    <script src="solar.js?v=9"></script>
-    <script src="script.js?v=9"></script>
+    <script src="vendor/three-r128.min.js"></script>
+    <script src="orbits.js?v=10"></script>
+    <script src="satellites.js?v=10"></script>
+    <script src="appearance.js?v=10"></script>
+    <script src="catalog.js?v=10"></script>
+    <script src="debris.js?v=10"></script>
+    <script src="jupiter.js?v=10"></script>
+    <script src="surfaces.js?v=10"></script>
+    <script src="solar-motion.js?v=10"></script>
+    <script src="solar.js?v=10"></script>
+    <script src="routes.js?v=10"></script>
+    <script src="navigation.js?v=10"></script>
+    <script src="script.js?v=10"></script>
   </body>
 </html>

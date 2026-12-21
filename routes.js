@@ -61,6 +61,8 @@ const SpaceRoutes = (() => {
       if (parts.length === 1 && !parts[0]) return root
       try {
         const ids = parts.map(part => slug(decodeURIComponent(part)))
+        // The original sidebar linked here before the catalogue became global.
+        if (ids[0] === 'milky-way' && ids[1] === 'black-holes') ids.shift()
         return ids.includes('') ? null : paths.get('#/' + ids.join('/')) || null
       } catch {
         return null

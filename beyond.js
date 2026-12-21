@@ -33,7 +33,7 @@ function locateBlackHoles (records, sky) {
 
 if (typeof module !== 'undefined') module.exports = locateBlackHoles
 
-function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
+function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
   const members = LocalGroup.members()
   const mw = members[0]
   const records = locateBlackHoles(BlackHoles, Stellar)
@@ -53,6 +53,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
     g.member = true
     if (g !== mw) g.route = routes.add(group, g.name, { open, target: g })
   }
+  registerDistantStars(members, routes, open, StellarSurveys)
   for (const b of records) {
     if (b.position) b.point = new THREE.Vector3(...b.position)
     b.route = routes.add(directory, b.name, { open, target: b })
@@ -75,7 +76,12 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
   let query = ''
   let maxRows = 20
   let region, outgoing, lens, modeled, paused = reduced.matches
+  let zoomTarget, lastFrame = 0, departingHole = false
   const graphics = new Map()
+  let distant, frame, flight, dots, matchesStars, tracking, speed
+  let starsVisible = true
+  const colors = { B: '#8de6ff', C: '#ffbf73', Y: '#fff4b3' }
+
 
   function node (tag, parent, text, cls) {
     const el = document.createElement(tag)
@@ -112,6 +118,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
       const img = node('img', a)
       img.src = base + item.id + '-small.webp'
       img.alt = ''
+    } else if (item.stellar) {
+      node('span', a, '', 'star-icon').style.color = colors[item.kind]
     } else {
       const icon = node('span', a, '', 'hole-icon')
       if (item.neighbors || item.proxy) icon.classList.add('estimated')
@@ -130,7 +138,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
     dirty = true
   }
   function leave () {
-    mode = selected = transition = hover = null
+    mode = selected = transition = hover = zoomTarget = flight = dots = null
+    departingHole = false
     layer.hidden = panel.hidden = true
     layer.replaceChildren()
     panel.replaceChildren()
@@ -140,16 +149,25 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
     map?.invalidate()
   }
   function open (route, animate) {
+    departingHole = false
+    zoomTarget = null
     const before = mode
     const old = selected
+    const returning = old?.stellar && route.target === old.galaxy
+    const entering = route.target?.stellar && old === route.target.galaxy
+    const fly = animate && !reduced.matches
+    flight = dots = null
+    if (entering) frame = { photo, zoom, panX, panY }
+    else if (!returning) frame = { photo: 0, zoom: 1, panX: 0, panY: 0 }
     outgoing = before === 'photo' && route === group ? old : null
     map = begin()
     if (!before) camera = { ...local, ...map.angles }
     selected = route.target
-    mode = route === group ? 'group' : route === directory ? 'holes' : selected.member ? 'photo' : 'record'
+    mode = route === group ? 'group' : route === directory ? 'holes' : selected.member ? 'photo' : selected.stellar ? 'stellar' : 'record'
     origin = old?.member && before === 'photo' ? old : mw
     if (mode === 'photo') origin = selected
-    if (mode === 'record') origin = members.find(g => g.id === selected.host) || mw
+    if (mode === 'stellar') origin = selected.galaxy
+    if (mode === 'record') origin = members.find(g => g.id === selected.host)
     panel.hidden = layer.hidden = false
     document.body.classList.add('deep-view')
     for (const id of ['galaxyList', 'exoPanel', 'atlasCredits']) byId(id).hidden = true
@@ -158,9 +176,10 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
     graphics.clear()
     hover = region = null
     markers = []
-    scale.hidden = mode === 'record' || mode === 'photo'
+    scale.hidden = mode === 'record' || mode === 'photo' || mode === 'stellar'
     resetButton.hidden = false
-    backButton.textContent = mode === 'photo' ? '← Local Group' : mode === 'record' ? '← Black holes' : '← Milky Way'
+    backButton.textContent = mode === 'photo' ? '← Local Group' : mode === 'record' || mode === 'stellar'
+      ? '← ' + (origin?.short || origin?.name || 'Black holes') : '← Milky Way'
     resetButton.textContent = mode === 'group' ? 'Clouds' : mode === 'holes' ? 'Reset map' : 'Fit view'
     if (mode === 'group') {
       heading('Galaxy group', 'Local Group', '8 galaxies to explore · Distances from the Sun')
@@ -170,12 +189,27 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
       note('Drag to rotate. Scroll over a galaxy or select its name to fly in. Images are enlarged at this scale. Positions use the published sky directions and estimated distances.')
       link(panel, 'NASA HEASARC · Nearby Galaxy Catalog ↗', LocalGroup.catalog)
       move(overview, animate ? 1800 : 0)
+    } else if (mode === 'stellar') {
+      photo = frame.photo
+      transition = null
+      labelSet([])
+      fit()
+      distant ||= createDistantView(sky)
+      distant.load(selected)
+      stellarPanel()
+      if (entering && fly) startFlight(selected, false)
     } else if (mode === 'photo') {
-      photo = 0
+      photo = frame.photo
       galaxyPanel()
       fit()
+      if (returning) {
+        zoom = frame.zoom
+        panX = frame.panX
+        panY = frame.panY
+        if (fly) startFlight(old, true)
+      }
       const span = selected.distance * selected.arcmin * Math.PI / 10800 * 1.35
-      move({ ...camera, center: selected.point, span, fade: 0 }, animate ? 1900 : 0)
+      move({ ...camera, center: selected.point, span, fade: 0 }, animate && !returning ? 1900 : 0)
     } else if (mode === 'holes') {
       holePanel()
       resetMap(animate)
@@ -185,6 +219,169 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
       move({ ...camera, center: selected.point || camera.center, span: 8, fade: 0 }, animate ? 1300 : 0)
     }
   }
+
+  function surveyPanel (g) {
+    const tools = node('div', panel, '', 'deep-actions')
+    const search = node('input', panel)
+    search.id = 'surveySearch'
+    search.type = 'search'
+    search.placeholder = 'Find a star or binary'
+    search.setAttribute('aria-label', search.placeholder)
+    const count = node('p', panel, '', 'deep-note')
+    const results = node('div', panel, '', 'survey-list')
+    const more = action(panel, 'Show more', () => { limit += 24; update() })
+    more.className = 'deep-action'
+    const state = g.search ||= { kind: '', text: '' }
+    let limit = 6
+    search.value = state.text
+    const types = { '': 'All', B: 'Binaries', C: 'Cepheids', Y: 'Supergiants' }
+    for (const [kind, text] of Object.entries(types)) {
+      if (kind && !g.stars.some(s => s.kind === kind)) continue
+      const button = action(tools, text, () => {
+        state.kind = kind
+        limit = 6
+        update()
+      })
+      button.dataset.kind = kind
+    }
+    search.oninput = () => { state.text = search.value; limit = 6; update() }
+    function update () {
+      for (const b of tools.children) b.setAttribute('aria-pressed', b.dataset.kind === state.kind)
+      const q = Stellar.searchKey(state.text)
+      matchesStars = g.stars.filter(s => (!state.kind || s.kind === state.kind) &&
+        (!q || Stellar.searchKey(s.name + ' ' + starClass(s)).includes(q)))
+      count.textContent = (matchesStars.length === g.stars.length ? '' : matchesStars.length + ' of ') +
+        g.stars.length + ' selected stars and systems'
+      results.replaceChildren()
+      for (const s of matchesStars.slice(0, limit)) {
+        row(results, s, starClass(s), s.days ? fmt(s.days) + ' d' : s.spectral)
+      }
+      more.hidden = matchesStars.length <= limit
+      dirty = true
+    }
+    update()
+    note('Zoom over a marker or select a name. Markers show approximate sky positions within the survey fields. Individual depths are unknown.')
+  }
+
+  function plotStars (g, x, y, width, height, w, h, mark) {
+    dots ||= node('canvas', layer, '', 'survey-dots')
+    dots.hidden = !starsVisible
+    if (dots.hidden) return
+    const density = Math.max(1, Math.min(2, devicePixelRatio))
+    if (dots.width !== Math.round(w * density) || dots.height !== Math.round(h * density)) {
+      dots.width = Math.round(w * density)
+      dots.height = Math.round(h * density)
+    }
+    const ctx = dots.getContext('2d')
+    ctx.setTransform(density, 0, 0, density, 0, 0)
+    ctx.clearRect(0, 0, w, h)
+    // Keep individually selectable points at high zoom without obscuring
+    // the image with hundreds of overlapping markers at galaxy scale.
+    const cells = new Set()
+    const priority = ['B', 'C', 'Y'].map(kind => matchesStars.find(s => s.kind === kind))
+    const ordered = [hover?.galaxy === g && hover, matchesStars[0], ...priority, ...matchesStars]
+    for (const s of ordered) {
+      if (!s) continue
+      const [u, v] = s.pos[photo]
+      const a = x + (u - .5) * width
+      const b = y + (v - .5) * height
+      if (a < 0 || a > w || b < 0 || b > h) continue
+      const cell = Math.floor(a / 9) + ',' + Math.floor(b / 9)
+      if (cells.has(cell)) continue
+      cells.add(cell)
+      mark(s, { x: a, y: b }, 7, 12)
+      ctx.fillStyle = colors[s.kind]
+      ctx.globalAlpha = .24
+      ctx.beginPath()
+      ctx.arc(a, b, s === hover ? 11 : 4, 0, 2 * Math.PI)
+      ctx.fill()
+      ctx.globalAlpha = .95
+      ctx.beginPath()
+      ctx.arc(a, b, s === hover ? 4 : 1.7, 0, 2 * Math.PI)
+      ctx.fill()
+    }
+  }
+
+  function track (index) {
+    distant.track(index)
+    targetView(1, 0, 0)
+    tracking.forEach((button, i) => button.setAttribute('aria-pressed', index === i - 1))
+  }
+  function stellarPanel () {
+    const s = selected
+    heading(starClass(s), s.name, s.galaxy.name + ' · Host distance ' + ly(s.galaxy.distance))
+    tracking = []
+    if (s.kind === 'B') {
+      const bar = node('div', panel, '', 'deep-actions')
+      tracking = ['Pair', 'Star A', 'Star B'].map((title, i) => action(bar, title, () => track(i - 1), !i))
+    }
+    const controls = node('div', panel, '', 'deep-actions')
+    const play = action(controls, '', () => { paused = !paused; refresh() })
+    play.id = 'starPlayback'
+    const slider = node('input', controls)
+    slider.type = 'range'
+    slider.setAttribute('aria-label', 'Stellar playback speed')
+    slider.min = -3
+    slider.max = 3
+    slider.value = 0
+    slider.oninput = refresh
+    const label = note('')
+    function refresh () {
+      speed = 2 ** slider.value
+      play.textContent = paused ? 'Play' : 'Pause'
+      label.textContent = s.days ? fmt(speed * distant.rate) + ' Earth days per second' : speed + '× playback'
+    }
+    refresh()
+    const facts = node('dl', panel, '', 'deep-facts')
+    if (s.days) fact(facts, s.kind === 'B' ? 'Orbital period' : 'Pulsation period', s.days + ' days')
+    if (s.spectral) fact(facts, 'Spectral type', s.spectral)
+    if (s.mag != null) fact(facts, 'V magnitude', s.mag)
+    fact(facts, 'Right ascension', s.ra.toFixed(5) + '°')
+    fact(facts, 'Declination', s.dec.toFixed(5) + '°')
+    if (s.survey === 'v1') note('Hubble used this Cepheid to establish that Andromeda lies beyond the Milky Way.')
+    if (s.survey === 'mennickent') note('Observed toward NGC 6822. Foreground stars can also appear in this survey field.')
+    if (s.survey === 'cb1') note('The orbit uses the published candidate model. Whether the two stars are in contact remains uncertain.')
+    note('Drag to rotate. Scroll or pinch to zoom. ' + (s.kind === 'B' ? 'Zoom toward either star to follow it. ' : '') +
+      'This simulation uses survey coordinates (J2000)' + (s.days ? ' and the reported period' : '') +
+      '. Surface details, colors, apparent sizes and phase are illustrative.')
+    if (s.kind === 'B' && s.survey !== 'cb1') note('The circular orbit, mass ratio and viewing angle are illustrative.')
+    const [source, url] = surveySource(s)
+    link(panel, source + ' ↗', url, 'deep-source')
+    link(panel, 'Return to ' + s.galaxy.name, s.galaxy.route.href, 'deep-action')
+  }
+
+  function startFlight (star, reverse) {
+    const image = photoElement(star.galaxy, true)
+    image.classList.add('expanded')
+    flight = { star, reverse, image, start: performance.now() }
+  }
+
+  function drawFlyby (now, dt) {
+    let t = 1
+    if (flight) {
+      const { start, reverse, star, image } = flight
+      const u = smooth(now - start, 0, 1450)
+      t = reverse ? 1 - u : u
+      const { clientWidth: w, clientHeight: h } = renderer.domElement
+      const [, , ratio, fit] = star.galaxy.photos[photo]
+      const width = Math.min(w * (fit > 1 ? 1.26 : 1), Math.min(w, h) * fit)
+      const [x, y] = star.pos[photo]
+      const scale = width * frame.zoom * (1 + 6 * t * t)
+      const focus = smooth(t, 0, .63)
+      place(image, w / 2 + mix(frame.panX * width, (.5 - x) * scale, focus),
+        h / 2 + mix(frame.panY * width, (.5 - y) * scale, focus) * ratio,
+        scale, scale * ratio, 1 - smooth(t, .28, .76))
+      if (u === 1) {
+        flight = null
+        if (reverse) { dirty = true; return false }
+        image.remove()
+        graphics.clear()
+      }
+    }
+    distant.draw(renderer, dt, mode === 'stellar' ? zoom : 1, 1 + 48 * (1 - t) ** 3, paused ? 0 : speed, reduced.matches)
+    return true
+  }
+
 
   function galaxyPanel () {
     const g = selected
@@ -198,6 +395,12 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
       galaxyPanel()
       resetPhoto()
     }, photo === i))
+    const toggle = action(tabs, starsVisible ? 'Hide markers' : 'Show markers', () => {
+      starsVisible = !starsVisible
+      toggle.textContent = starsVisible ? 'Hide markers' : 'Show markers'
+      dirty = true
+    })
+    surveyPanel(g)
     note(description)
     if (features) {
       const targets = node('div', panel, '', 'deep-actions')
@@ -418,6 +621,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
   }
 
   function fit () {
+    zoomTarget = null
     zoom = 1
     lens?.reset()
     panX = panY = 0
@@ -430,10 +634,31 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
     camera = { ...camera, center: selected.point, fade: 0 }
   }
   function focusOn (x, y, factor) {
-    zoom = factor
-    panX = (.5 - x) * zoom
-    panY = (.5 - y) * zoom
+    targetView(factor, (.5 - x) * factor, (.5 - y) * factor)
+  }
+
+  function targetView (z, x, y) {
+    const limit = mode === 'record' && modeled ? Math.max(0, (z - 1) * .5) : .47 * z
+    zoomTarget = { z, x: THREE.MathUtils.clamp(x, -limit, limit), y: THREE.MathUtils.clamp(y, -limit, limit) }
     dirty = true
+  }
+
+  function smoothZoom (now) {
+    if (zoomTarget) {
+      const t = reduced.matches ? 1 : 1 - Math.exp(-Math.min(64, now - lastFrame) * .019)
+      const { z, x, y } = zoomTarget
+      zoom = mix(zoom, z, t)
+      panX = mix(panX, x, t)
+      panY = mix(panY, y, t)
+      if (Math.abs(z - zoom) + Math.abs(x - panX) + Math.abs(y - panY) < .0005) {
+        zoom = z
+        panX = x
+        panY = y
+        zoomTarget = null
+      }
+      dirty = true
+    }
+    lastFrame = now
   }
   function place (element, x, y, width, height, opacity) {
     const style = element.style
@@ -461,7 +686,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
       if (!at || !inFrame(at.x, at.y)) return
       const { x, y } = at
       markers.push({ star, x, y, radius })
-      if (entries.length >= (short < 500 ? 7 : 12)) return
+      const limit = isPhoto && zoom < 2 ? (short < 500 ? 4 : 7) : (short < 500 ? 7 : 12)
+      if (entries.length >= limit) return
       const width = (star.short || star.name).length * 6.7 + 22
       const left = Math.max(5, Math.min(w - width - 5, x - width / 2))
       for (const top of [y + pad, y - pad - 25]) {
@@ -514,6 +740,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
         const y = at.y + (large ? panY * imageHeight * detail : 0)
         place(image, x, y, width, width * ratio, large ? 1 : visibility)
         image.classList.toggle('expanded', detail > .5)
+        if (large && isPhoto && detail > .94) plotStars(g, x, y, width, width * ratio, w, h, mark)
         if (isGroup && visibility > .07 && !returning) {
           const radius = Math.max(14, width * (g.id === 'm31' ? .25 : .28))
           mark(g, at, radius, Math.max(18, radius * (g.id === 'm31' ? .56 : .79)))
@@ -544,11 +771,16 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
     labelSet(entries)
   }
 
-  function draw () {
+  function draw (dt) {
+    const now = performance.now()
+    smoothZoom(now)
+    if (flight || mode === 'stellar') {
+      if (drawFlyby(now, dt)) return
+    }
     const disk = mode === 'record' && modeled
     const moving = disk && !paused && !document.hidden
     if (!dirty && !transition) {
-      if (disk) lens.draw(renderer, zoom, 1, moving, false)
+      if (disk) lens.draw(renderer, zoom, 1, moving, false, panX, panY)
       return
     }
     dirty = false
@@ -563,13 +795,17 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
         yaw: mix(from.yaw, to.yaw, u), fade: mix(from.fade, to.fade, u) }
       if (u === 1) { transition = null; camera = { ...to } }
     }
-    if (mode === 'leaving' && !transition) { leave(); return }
+    if ((mode === 'leaving' || departingHole) && !transition) { leave(); return }
     if (mode === 'holes') for (const dot of graphics.values()) dot.hidden = true
     if (!disk || camera.fade > 0) map.draw(renderer, camera.span, null, null, 1, zero, { ...camera, project })
-    if (disk) lens.draw(renderer, zoom, 1 - camera.fade, moving, true)
+    if (disk) lens.draw(renderer, zoom, 1 - camera.fade, moving, true, panX, panY)
   }
 
   function pick (x, y) {
+    if (mode === 'stellar') {
+      const component = distant.pick(x, y, renderer.domElement.getBoundingClientRect())
+      return component >= 0 ? { component } : null
+    }
     let best, score = Infinity
     for (const marker of markers) {
       const d = Math.hypot(marker.x - x, marker.y - y)
@@ -579,22 +815,39 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
   }
 
   function back () {
-    go(mode === 'photo' ? group : mode === 'record' ? directory : milkyWay)
+    if (departingHole || mode === 'leaving') return
+    go(mode === 'photo' ? group : mode === 'record' || mode === 'stellar' ? (origin?.route || directory) : milkyWay)
   }
 
   function zoomBy (factor, event) {
-    if (mode === 'leaving') return
+    if (mode === 'leaving' || departingHole || (flight?.reverse && factor < 1)) return
     const rect = renderer.domElement.getBoundingClientRect()
     const x = event ? event.clientX - rect.left : rect.width / 2
     const y = event ? event.clientY - rect.top : rect.height / 2
+    if (mode === 'stellar') {
+      const next = (zoomTarget?.z || zoom) * factor
+      if (next < .82) return distant.following >= 0 ? track(-1) : back()
+      const binary = selected.kind === 'B' && distant.following < 0
+      if (binary && factor > 1) {
+        const component = distant.pick(x, y, rect)
+        if (component >= 0 || next > 2.15) return track(Math.max(0, component))
+      }
+      return targetView(Math.min(binary ? 2.15 : 9, next), 0, 0)
+    }
     if (mode === 'record' || mode === 'photo') {
-      const next = Math.min(mode === 'record' ? (modeled ? 4.8 : 2.3) : 8, zoom * factor)
+      const previous = zoomTarget || { z: zoom, x: panX, y: panY }
+      const disk = mode === 'record' && modeled
+      const next = Math.min(mode === 'record' ? (disk ? 4.8 : 2.3) : 18, previous.z * factor)
       if (next < .82) return back()
-      const ratio = next / zoom
-      panX = (1 - ratio) * (x - rect.width / 2) / (imageWidth || 1) + panX * ratio
-      panY = (1 - ratio) * (y - rect.height / 2) / (imageHeight || 1) + panY * ratio
-      zoom = next
-      constrain()
+      if (factor > 1 && mode === 'photo') {
+        const star = pick(x, y)
+        if (star && (event || next > 5)) return go(star.route)
+      }
+      const ratio = next / previous.z
+      const w = disk ? rect.width : imageWidth || rect.width
+      const h = disk ? rect.height : imageHeight || rect.height
+      targetView(next, (1 - ratio) * (x - rect.width / 2) / w + previous.x * ratio,
+        (1 - ratio) * (y - rect.height / 2) / h + previous.y * ratio)
       return
     }
     const item = event && pick(x, y)
@@ -602,6 +855,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
     if (mode === 'group' && factor > 1 && !event && !transition && camera.span === overview.span) return go(mw.route)
     const target = transition?.to || camera
     if (mode === 'group' && factor < 1 && target.span >= overview.span) return
+    if (mode === 'holes' && factor < 1 && filter === 'Milky Way' && target.span >= local.span) return back()
     const span = Math.min(mode === 'group' ? overview.span : 1.5e10, target.span / factor ** 2.7)
     if (mode === 'group') {
       if (span < 270000) return go(origin.route)
@@ -617,12 +871,15 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
     dirty = true
   }
   function rotate (dx, dy) {
+    if (mode === 'stellar') return distant.rotate(dx, dy)
+    if (departingHole) return
     if (mode === 'photo' || mode === 'record') {
       if (mode === 'record' && modeled) {
         lens.rotate(dx, dy)
         dirty = true
         return
       }
+      zoomTarget = null
       panX += dx / (imageWidth || 1)
       panY += dy / (imageHeight || 1)
       constrain()
@@ -645,10 +902,15 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
       }
     } else if (mode === 'holes') resetMap(true)
     else if (mode === 'photo') resetPhoto()
+    else if (mode === 'stellar') { distant.reset(); track(-1) }
     else fit()
   }
   function returnHome (animate) {
-    if (mode === 'group' && animate && !reduced.matches) {
+    if (mode === 'record' && animate && !reduced.matches) {
+      departingHole = true
+      panel.hidden = true
+      move(local, 1380)
+    } else if (mode === 'group' && animate && !reduced.matches) {
       mode = 'leaving'
       panel.hidden = true
       move(local, 1400)
@@ -658,7 +920,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced) {
     get active () { return !!mode },
     get core () { return sagittarius },
     group, draw, leave, pick, zoomBy, rotate, back, reset, returnHome,
-    toggle () { byId('diskPlayback')?.click() },
+    track,
+    toggle () { byId(mode === 'stellar' ? 'starPlayback' : 'diskPlayback')?.click() },
     invalidate () { dirty = true }
   }
 }

@@ -1,17 +1,4 @@
-// Sizes and orbital periods come from the archive. Surface patterns are illustrative.
-// Share the sphere and noise field between all catalogued systems.
-function createExosystem (sky) {
-  const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(48, 1, .005, 1500)
-  const background = sky.clone()
-  background.material = sky.material.clone()
-  scene.add(background)
-  const sphere = new THREE.SphereGeometry(1, 96, 64)
-  const group = new THREE.Group()
-  scene.add(group)
-  const raycaster = new THREE.Raycaster()
-  const center = new THREE.Vector3()
-  const point = new THREE.Vector3()
+function createStarMaterials () {
   const bytes = new Uint8Array(256 * 256 * 4)
   let seed = 91821
   for (let i = 0; i < bytes.length; i++) {
@@ -22,7 +9,6 @@ function createExosystem (sky) {
   noise.minFilter = noise.magFilter = THREE.LinearFilter
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping
   noise.needsUpdate = true
-  const palette = [0x91b8bd, 0xb88068, 0xd1a77b, 0xafac9e, 0x7399bc, 0xc2a090, 0xc4af88]
   const surface = new THREE.ShaderMaterial({
     uniforms: {
       grain: { value: noise }, tint: { value: new THREE.Color() },
@@ -101,6 +87,25 @@ function createExosystem (sky) {
       }`
   })
 
+  return { noise, surface, glow }
+}
+
+// Sizes and orbital periods come from the archive. Surface patterns are illustrative.
+// Share the sphere and noise field between all catalogued systems.
+function createExosystem (sky) {
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera(48, 1, .005, 1500)
+  const background = sky.clone()
+  background.material = sky.material.clone()
+  scene.add(background)
+  const sphere = new THREE.SphereGeometry(1, 96, 64)
+  const group = new THREE.Group()
+  scene.add(group)
+  const raycaster = new THREE.Raycaster()
+  const center = new THREE.Vector3()
+  const point = new THREE.Vector3()
+  const { noise, surface, glow } = createStarMaterials()
+  const palette = [0x91b8bd, 0xb88068, 0xd1a77b, 0xafac9e, 0x7399bc, 0xc2a090, 0xc4af88]
   let host, bodies = [], days, rate, time = 0
   let selected, distance, zoom, yaw, tilt, focus
   function load (next) {

@@ -1,7 +1,7 @@
 // One small overview map per planet, plus a single detailed map for inspection.
 const Surfaces = window.THREE && (() => {
   const base = location.protocol === 'file:'
-    ? 'https://arjsr33.github.io/3dPlanets/textures/'
+    ? 'https://arjsr33.github.io/3DSpace/textures/'
     : 'textures/'
   const loader = new THREE.TextureLoader()
   const sphere = new THREE.SphereGeometry(1, 48, 32)

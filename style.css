@@ -1545,7 +1545,7 @@ body.atlas #mainPanel {
 .hole-icon { width: 14px; height: 14px; margin: auto; }
 .bh-dot { width: 7px; height: 7px; }
 .depth-toggle { display: flex; align-items: center; gap: 8px; color: #ffdaab; font-size: 13px; }
-#holeSearch { color: #fff; font: inherit; background: #101a30; padding: 11px; width: 100%; border: 1px solid #465977; border-radius: 9px; }
+#holeSearch, #surveySearch { color: #fff; font: inherit; background: #101a30; padding: 11px; width: 100%; border: 1px solid #465977; border-radius: 9px; }
 .hole-diagram {
   position: absolute;
   top: 50%;
@@ -1574,3 +1574,12 @@ body.atlas #mainPanel {
 
 .galaxy-image:not(.loaded) { visibility: hidden; }
 .galaxy-image:not(.expanded) { filter: brightness(1.25) saturate(1.1); }
+
+.survey-dots { position: absolute; inset: 0; width: 100%; height: 100%; }
+.survey-list { max-height: 240px; overflow: auto; scrollbar-width: thin; }
+#stellarLabels .survey-label { color: #8de6ff; background: #06162ddd; white-space: nowrap; }
+#stellarLabels .kind-C { color: #ffbf73; }
+#stellarLabels .kind-Y { color: #fff4b3; }
+#stellarLabels .survey-label::before { background: currentColor !important; }
+#starPlayback + input { min-width: 80px; flex: 1; accent-color: #92cfff; }
+body.controls-hidden:not(.awake) .survey-dots { visibility: hidden; }

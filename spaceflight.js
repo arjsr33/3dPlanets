@@ -15,6 +15,7 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
   let focus = home
   let departing = home
   let lastWheel = 0
+  let returnedAt = -Infinity
   let instant = false
   const el = id => document.getElementById(id)
   const labels = el('stellarLabels')
@@ -42,7 +43,7 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
     }
   }
 
-  const beyond = createBeyond(routes, galaxy, beginBeyond, labelSet, go, reduced)
+  const beyond = createBeyond(routes, galaxy, beginBeyond, labelSet, go, reduced, sky)
   function beginBeyond () {
     if (!map || destination) openMap(false)
     else {
@@ -53,7 +54,11 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
   }
 
   function openMap (animate) {
-    if (beyond.active) beyond.returnHome(animate)
+    const fromBeyond = beyond.active
+    if (fromBeyond) {
+      returnedAt = performance.now()
+      beyond.returnHome(animate)
+    }
     selectCameraView(null)
     if (systemHost || inspection) switchSystem(null)
     departing = destination || home
@@ -64,7 +69,7 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
     destination = null
     selected = highlight = null
     map.reset()
-    travel(full, animate ? 2400 : 0)
+    travel(full, animate && !fromBeyond ? 2400 : 0)
     showPanel()
   }
 
@@ -225,7 +230,7 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
         button.inSystem = !!destination
         button.item = star
         button.className = star === home ? 'our-star' : star.member ? (star.id === 'mw' ? 'member home-galaxy' : 'member') :
-          star.blackHole ? 'black-hole' + (star.neighbors || star.proxy ? ' estimated' : '') : destination ? 'orbit-tag' : ''
+          star.stellar ? 'survey-label kind-' + star.kind : star.blackHole ? 'black-hole' + (star.neighbors || star.proxy ? ' estimated' : '') : destination ? 'orbit-tag' : ''
         button.textContent = star.short || star.name
         button.disabled = false
         button.onclick = () => go(star === destination ? star.star : star.route)
@@ -247,7 +252,7 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
   }
 
   function draw (dt) {
-    if (beyond.active) return beyond.draw()
+    if (beyond.active) return beyond.draw(dt)
     const t = journey ? Math.min(1, (performance.now() - journey.start) / journey.duration) : 1
     if (journey) {
       const u = t * t * (3 - 2 * t)
@@ -305,6 +310,7 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
   }
 
   function activate (item) {
+    if (item?.component !== undefined) return beyond.track(item.component)
     if (item) go(item === destination ? item.star : item.route)
   }
 
@@ -312,13 +318,15 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
     if (beyond.active) return beyond.zoomBy(factor, event)
     if (!destination) {
       if (factor < 1 && target === full) {
+        if (event && performance.now() - returnedAt < 220) return
         if (!journey) go(beyond.group)
         return
       }
       const now = performance.now()
-      if (factor > 1 && now - lastWheel > 480) focus = pick(event) || focus
+      const hit = factor > 1 && pick(event)
+      if (hit?.blackHole) return activate(hit)
+      if (hit && now - lastWheel > 480) focus = hit
       lastWheel = now
-      if (focus.blackHole && factor > 1) return activate(focus)
       const base = journey && journey.duration > 500 && factor > 1 ? Math.max(1, level) : target
       const next = Math.min(full, base - Math.log(factor) * 4.6)
       if (next < .6) return activate(focus)
@@ -367,7 +375,7 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
   labels.addEventListener('wheel', event => {
     event.preventDefault()
     if (event.deltaY < 0 && event.target.item) activate(event.target.item)
-    else if (event.deltaY > 0) zoom(1 / 1.13)
+    else if (event.deltaY > 0) zoom(1 / 1.13, event)
   }, { passive: false })
   return {
     get active () { return destination !== home || level > local },

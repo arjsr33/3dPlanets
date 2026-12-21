@@ -96,3 +96,45 @@ test('nuclei lacking source coordinates have distinct resolved sky directions', 
   const g1 = resolved.find(b => b.name === 'G1')
   assert.ok(Math.abs(g1.lb[0] - group[1].l) < 4 && Math.abs(g1.lb[1] - group[1].b) < 4)
 })
+
+const surveys = require('../stellar-surveys')
+const register = require('../distant-stars')
+
+test('old Milky Way catalogue bookmarks resolve to the global black-hole routes', () => {
+  const space = routes.create()
+  const holes = space.add(space.root, 'Black holes')
+  const core = space.add(holes, 'Sagittarius A*')
+  assert.equal(space.resolve('#/milky-way/black-holes'), holes)
+  assert.equal(space.resolve('#/milky-way/black-holes/sagittarius-a'), core)
+  assert.equal(space.resolve('#/milky-way/black-holes/unknown'), null)
+})
+
+test('every external galaxy has individual stellar and binary routes on each of its mosaics', () => {
+  const galaxies = require('../local-group').members(sky)
+  const space = routes.create()
+  const local = space.add(space.root, 'Local Group')
+  for (const g of galaxies) g.route = space.add(local, g.name)
+  register(galaxies, space, () => {}, surveys)
+  for (const g of galaxies.slice(1)) {
+    assert.ok(g.stars.some(s => s.kind === 'C'))
+    assert.ok(g.stars.some(s => s.kind === 'B'))
+    for (const s of g.stars) {
+      assert.equal(space.resolve(s.route.href).target, s)
+      assert.equal(s.route.parent.parent, g.route)
+      assert.equal(s.galaxy, g)
+      assert.ok(s.ra >= 0 && s.ra < 360 && Math.abs(s.dec) <= 90)
+      if (s.kind !== 'Y') assert.ok(s.days > 0)
+      if (s.kind === 'Y') assert.ok(s.spectral)
+      g.photos.forEach((_, i) => {
+        const [x, y] = s.pos[i]
+        assert.ok(Math.hypot(x - .5, y - .5) < .47)
+      })
+    }
+  }
+  const v1 = space.resolve('#/local-group/andromeda/stars/m31-v1').target
+  assert.equal(v1.days, 31.4)
+  assert.ok(v1.pos[0][0] < .5 && v1.pos[1][0] > .5)
+  const cb1 = space.resolve('#/local-group/wlm/stars/wlm-cb1').target
+  assert.equal(cb1.days, 1.0961)
+  assert.equal(cb1.survey, 'cb1')
+})

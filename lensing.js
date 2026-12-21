@@ -62,6 +62,7 @@ function createBlackHoleView () {
   const uniforms = {
     rays: { value: rays }, noiseMap: { value: noise },
     dimensions: { value: new THREE.Vector2(width, height) },
+    offset: { value: new THREE.Vector2() },
     aspect: { value: new THREE.Vector2() }, elevation: { value: .22 },
     roll: { value: 0 }, time: { value: 0 }, zoom: { value: 1 }, alpha: { value: 1 }
   }
@@ -75,7 +76,7 @@ function createBlackHoleView () {
       }`,
     fragmentShader: `
       varying vec2 screen;
-      uniform vec2 dimensions, aspect;
+      uniform vec2 dimensions, aspect, offset;
       uniform sampler2D rays, noiseMap;
       uniform float zoom, time, elevation, roll, alpha;
       const float PI = 3.14159265;
@@ -129,7 +130,7 @@ function createBlackHoleView () {
       }
       void main() {
         float cr = cos(roll), sr = sin(roll);
-        vec2 pos = mat2(cr,-sr,sr,cr)*(screen*aspect)*16.7/zoom;
+        vec2 pos = mat2(cr,-sr,sr,cr)*((screen-offset)*aspect)*16.7/zoom;
         float b = max(.001,length(pos));
         vec2 dir = pos/b;
         float q = sign(b-critical)*sqrt(abs(b-critical)/(b<critical?critical:90.));
@@ -160,7 +161,7 @@ function createBlackHoleView () {
   quad.frustumCulled = false
   scene.add(quad)
   let last = 0
-  function draw (renderer, zoom, alpha, moving, force) {
+  function draw (renderer, zoom, alpha, moving, force, panX = 0, panY = 0) {
     const now = performance.now()
     if (!force && (!moving || now - last < 30)) return
     if (moving) uniforms.time.value += Math.min(.1, (now - last) / 1000)
@@ -168,6 +169,7 @@ function createBlackHoleView () {
     const { clientWidth: w, clientHeight: h } = renderer.domElement
     uniforms.aspect.value.set(w, h).divideScalar(Math.min(w, h))
     uniforms.zoom.value = zoom * (.25 + .75 * alpha)
+    uniforms.offset.value.set(2 * panX * alpha, -2 * panY * alpha)
     uniforms.alpha.value = alpha
     renderer.autoClear = alpha === 1
     renderer.render(scene, camera)

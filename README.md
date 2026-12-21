@@ -1,6 +1,6 @@
 # Solar System Explorer
 
-[Open the interactive solar system](https://arjsr33.github.io/3dPlanets/)
+[Open the interactive solar system](https://arjsr33.github.io/3DSpace/)
 
 Select a planet, its label, or its name in the panel to fly in. Drag the globe to rotate it or select **Auto spin**. Zoom with the wheel, pinch gesture, + and − buttons, or keyboard. Choose **Info** for more details and **← System** or Escape to go back.
 

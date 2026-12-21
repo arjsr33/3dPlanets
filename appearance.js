@@ -6,7 +6,7 @@ const Appearance = (() => {
     Mercury: [0x938d87, 131, 0.91, 0.4],
     Venus: [0xf6e9cb, 195, 0.37, 0.16],
     Mars: [0xb08264, 103, 1.03, 0.42],
-    Jupiter: [0xd2bfaa, 164, 1.02, 0.85],
+    Jupiter: [0xbdb2a7, 164, 1.17, 0.96],
     Saturn: [0xe2cfa7, 201, 0.90, 0.30],
     // Irwin et al. (2024). The visible disks differ much less than the
     // high-contrast Voyager products, especially in the green channel.
@@ -133,6 +133,7 @@ const Appearance = (() => {
 
   function description (data, procedural, unknown, photometry) {
     const { name } = data
+    if (name === 'Jupiter') return 'Simulated weather · 8 h/s at 1×'
     if (name === 'Titan') return 'Cassini · visible-light haze'
     if (unknown) return 'Unresolved · illustrative shape and color'
     if (photometry) return 'Estimated color · illustrative shape'
@@ -213,6 +214,12 @@ const Appearance = (() => {
     }
     if (!type || name === 'Moon') links.push(scope)
     else if (!data.procedural) links.push(['NASA VTAD model', nasa + 'resource/' + name.toLowerCase() + '-3d-model/'])
+    if (name === 'Jupiter') links.push(
+      ['Storm texture · NASA/JPL Galileo', nasa + 'photojournal/mosaic-of-jupiters-great-red-spot-in-the-near-infrared/'],
+      ['Voyager & Hubble jets', 'https://britastro.org/jupiter/guide/P2_Jetstreams.pdf'],
+      ['Hubble winds', nasa + 'asset/hubble/winds-in-jupiters-great-red-spot/'],
+      ['Circulation · Rogers (2008)', 'https://britastro.org/jupiter/JBAA-118-1_GRS-paper.pdf']
+    )
     if (name === 'Neptune' || name === 'Uranus') links.push(['Oxford color study', 'https://www.physics.ox.ac.uk/news/true-colours-neptune-and-uranus'])
     if (name === 'Haumea') links.push(['Ring · Ortiz et al. (2017)', 'https://www.nature.com/articles/nature24051'])
     if (type === 'Dwarf planet') links.push(['NASA observations', nasa + 'dwarf-planets/' + name.toLowerCase() + '/'])

@@ -128,6 +128,9 @@ const Surfaces = window.THREE && (() => {
     #endif
     uniform bool inspecting;
     uniform vec3 haze;
+    #ifdef JUPITER
+      ${JupiterWeather.shader}
+    #endif
     #ifdef EARTH
       uniform sampler2D clouds, night;
     #endif
@@ -160,7 +163,11 @@ const Surfaces = window.THREE && (() => {
           // Cassini PIA07775. Sample just the 2880 x 1440 map inside its graticule.
           uvMap = (vec2(189.,278.) + coords * vec2(2880.,1440.)) / vec2(3228.,1900.);
         #endif
-        vec3 texel = texture2D(surface, uvMap).rgb;
+        #ifdef JUPITER
+          vec3 texel = inspecting ? weather(uvMap) : texture2D(surface, uvMap).rgb;
+        #else
+          vec3 texel = texture2D(surface, uvMap).rgb;
+        #endif
         float luma = dot(texel, vec3(0.213, 0.715, 0.072));
         albedo = texel;
         if (levels.x > 0.) {
@@ -278,6 +285,10 @@ const Surfaces = window.THREE && (() => {
       levels: { value: new THREE.Vector3(midpoint / 255, contrast, chroma) },
       tint: { value: new THREE.Color(data.color) }
     }
+    if (data.name === 'Jupiter') {
+      defines.JUPITER = 1
+      Object.assign(uniforms, JupiterWeather.uniforms(data))
+    }
     if (earth) {
       defines.EARTH = 1
       uniforms.clouds = { value: map('earth_clouds.webp') }
@@ -360,6 +371,11 @@ const Surfaces = window.THREE && (() => {
         detailed.uniforms.infrared.value = null
         detailed.irMap?.dispose()
       }
+      if (detailed.stormMap) {
+        detailed.uniforms.stormMap.value = null
+        detailed.uniforms.hasStormMap.value = false
+        detailed.stormMap.dispose()
+      }
       detailed.texture?.dispose()
       detailed = null
     }
@@ -375,6 +391,15 @@ const Surfaces = window.THREE && (() => {
     if (mesh.name === 'Titan') {
       titanView(false)
       return
+    }
+    if (mesh.name === 'Jupiter') {
+      // A missing Galileo tile falls back to the base map's own storm.
+      const view = detailed
+      view.stormMap = loader.load(base + 'jupiter-grs.jpg', loaded => {
+        if (view !== detailed) return
+        uniforms.stormMap.value = loaded
+        uniforms.hasStormMap.value = true
+      })
     }
     status.textContent = 'Loading surface…'
     const texture = map(mesh.name.toLowerCase() + '.webp', loaded => {

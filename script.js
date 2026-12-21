@@ -229,7 +229,7 @@ function updateCameraPosition () {
     const fit = Math.hypot(1, 1 / (Math.tan(22.5 * radians) * fraction))
     const range = fit * (planet.mesh.userData.ringSize || 1)
     // Keep the lens outside even the equatorial radius and the near clip plane.
-    const close = planet.radius * (planet === star
+    const close = planet.radius * (planet === star || planet === planets[4]
       ? 1 + (range - 1) / zoom : Math.max(1.08, range / zoom))
     center.copy(planet.mesh.position).multiplyScalar(Math.min(1, progress * 1.55))
     distance = THREE.MathUtils.lerp(cameraDistance, close, progress)
@@ -813,6 +813,8 @@ function setupEventListeners () {
   for (const button of document.querySelectorAll('[data-solar]')) {
     button.addEventListener('click', () => Solar.select(button.dataset.solar))
   }
+  JupiterWeather.setup()
+  document.getElementById('stormFocus').addEventListener('click', () => focusStorm(!inspection.focused))
   document.getElementById('solarFocus').addEventListener('click', () => focusSun(!inspection.focused))
   document.getElementById('pauseSolar').addEventListener('click', Solar.toggleMotion)
   document.getElementById('solarSpeed').addEventListener('input', Solar.setSpeed)
@@ -952,7 +954,7 @@ function inspectPlanet (planet) {
   const { name, obliquity, surface } = planet.data
   // Start on the better imaged hemisphere for spacecraft mosaics with gaps.
   const longitude = {
-    Sun: 0, Earth: -2.24, Jupiter: -1.04, Mars: -1.5, Pluto: 1.66, Eros: 0,
+    Sun: 0, Earth: -2.24, Mars: -1.5, Pluto: 1.66, Eros: 0,
     Haumea: 0, '67P': 0, Phobos: -0.7, Deimos: 0, Halley: 0, Nix: 0
   }[name] ?? (planet.data.procedural && !planet.data.model ? 0.16 : -1.57)
   const latitude = planet.data.parent === 'Uranus' && !planet.data.procedural ? -1.15
@@ -969,6 +971,13 @@ function inspectPlanet (planet) {
   setSpin(!!planet.host && moonSpin > 0)
   document.getElementById('moonSpinControl').hidden = !planet.host
   document.getElementById('titanSpectrum').hidden = name !== 'Titan'
+  document.getElementById('jupiterTools').hidden = name !== 'Jupiter'
+  if (name === 'Jupiter') {
+    setFeatureFocus(false)
+    // Preserve the incoming hemisphere, then turn toward the storm as we zoom.
+    inspection.arrival = camera.quaternion.clone().invert().multiply(planet.mesh.quaternion)
+    inspection.trackStorm = true
+  }
   document.body.classList.add('inspecting')
   document.getElementById('planetView').hidden = false
   document.getElementById('focusName').textContent = name
@@ -978,28 +987,45 @@ function inspectPlanet (planet) {
   document.getElementById('infoPanel').textContent = planet.data.info.facts
   planet.control.setAttribute('aria-pressed', 'true')
   if (planet === star) {
-    setSolarFocus(false)
+    setFeatureFocus(false)
     Solar.enter(sun, Surfaces.base)
   } else Surfaces.inspect(planet.mesh)
   updateVisibility()
   updateInspection(0)
 }
 
-function setSolarFocus (active) {
+function setFeatureFocus (active) {
   inspection.focused = active
+  if (inspection.planet === planets[4]) {
+    const button = document.getElementById('stormFocus')
+    button.textContent = active ? 'Full Jupiter' : 'Great Red Spot'
+    button.title = active ? 'Restore the full disk' : 'Zoom to the Great Red Spot'
+    return
+  }
   const button = document.getElementById('solarFocus')
   button.textContent = active ? 'Full Sun' : 'Find spot'
   button.title = active ? 'Restore the full disk' : 'Center active region 3842'
 }
 
+function focusStorm (active) {
+  inspection.trackStorm = true
+  const angles = JupiterWeather.orientation(inspection.planet.data, active ? 5 : 1)
+  const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(...angles, 'ZXY'))
+  focusFeature(active, target)
+}
+
 function focusSun (active) {
-  const view = inspection
-  setSpin(false)
-  setSolarFocus(active)
   // AR 3842, measured relative to disk center in the aligned SDO exposures.
   const region = Solar.spotDirection()
   const target = new THREE.Quaternion()
   if (active) target.setFromUnitVectors(region, new THREE.Vector3(0, 0, 1))
+  focusFeature(active, target)
+}
+
+function focusFeature (active, target) {
+  const view = inspection
+  setSpin(false)
+  setFeatureFocus(active)
   view.transition = {
     start: performance.now(), from: view.orientation.clone(), target,
     zoom: view.zoom, end: active ? 5 : 1
@@ -1007,9 +1033,10 @@ function focusSun (active) {
 }
 
 function setSpin (spin) {
-  if (spin && inspection.planet === star) {
+  if (spin) {
+    inspection.trackStorm = false
     inspection.transition = null
-    setSolarFocus(false)
+    if (inspection.focused) setFeatureFocus(false)
   }
   inspection.spin = spin
   document.getElementById('spinPlanet').setAttribute('aria-pressed', String(spin))
@@ -1025,6 +1052,12 @@ function updateInspection (seconds) {
     view.orientation.copy(change.from).slerp(change.target, t)
     view.zoom = change.zoom * Math.pow(change.end / change.zoom, t)
     if (t === 1) view.transition = null
+  } else if (view.trackStorm && view.trackedZoom !== view.zoom) {
+    const angles = JupiterWeather.orientation(view.planet.data, view.zoom)
+    view.orientation.setFromEuler(new THREE.Euler(...angles, 'ZXY'))
+    if (view.progress < 1) view.orientation.slerp(view.arrival, 1 - view.progress)
+    else view.trackedZoom = view.zoom
+    if (view.focused !== (view.zoom >= 4)) setFeatureFocus(view.zoom >= 4)
   }
   if (view.planet === star) Solar.advance(seconds, view.spin ? seconds * 0.16 : 0)
   if (view.spin) {
@@ -1037,10 +1070,9 @@ function updateInspection (seconds) {
 }
 
 function rotatePlanet (dx, dy) {
-  if (inspection.planet === star) {
-    inspection.transition = null
-    if (inspection.focused) setSolarFocus(false)
-  }
+  inspection.trackStorm = false
+  inspection.transition = null
+  if (inspection.focused) setFeatureFocus(false)
   const { clientWidth, clientHeight } = renderer.domElement
   const speed = 3 / (Math.min(clientWidth, clientHeight) * inspection.zoom)
   const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(dy * speed, dx * speed, 0))
@@ -1067,7 +1099,7 @@ function returnToSystem () {
 function zoomBy (factor) {
   if (inspection) {
     inspection.transition = null
-    const max = inspection.planet === star ? 12 : inspection.planet.data.ringSize ? 7.5 : 3.25
+    const max = inspection.planet === star || inspection.planet === planets[4] ? 12 : inspection.planet.data.ringSize ? 7.5 : 3.25
     const next = inspection.zoom * factor
     if (inspection.planet === star && next < 0.55) return returnToSystem()
     if (systemHost && next < 0.55) {
@@ -1086,6 +1118,10 @@ function zoomBy (factor) {
     selectCameraView(null)
     const min = document.getElementById('orbitScale').value === 'au' ? 0.6 : 4
     const next = start / factor
+    // Carry the approach into the cloud view when Jupiter fills the frame.
+    if (systemHost === planets[4] && !flight && factor > 1 && next < systemHost.radius * 2.05) {
+      return inspectPlanet(systemHost)
+    }
     if (systemHost && factor < 1 && next > systemDistance * 1.2) {
       browseSystem(null)
       return
@@ -1480,6 +1516,11 @@ function showPlanetInfo (planet) {
     `
   }
 
+  if (planet === planets[4]) {
+    const explanation = document.createElement('p')
+    explanation.textContent = 'Cloud bands move east and west relative to Jupiter’s rotation. The model blends measured jet speeds between latitudes. The Great Red Spot spins counterclockwise, with a faster rim and slower core. At 1×, one second represents eight Earth hours and the rim turns once in about 13.5 seconds. The colors and motion are simulated using historical observations.'
+    body.appendChild(explanation)
+  }
   const details = document.createElement('small')
   details.textContent = solar ? 'Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams.' : (planet.mesh.material.uniforms.seeThrough?.value
     ? 'Near-infrared brightness at 938 nm, separate from visible color' : data.surface)
@@ -1584,6 +1625,9 @@ function animate () {
     }
     const jupiter = systemHost === planets[4] ? solarView.position : planets[4].mesh.position
     debris.update((epoch - initialEpoch) / 86400000 + simulationTime, jupiter)
+  }
+  if (!document.hidden && systemHost === planets[4] && systemHost.mesh.visible) {
+    JupiterWeather.advance(systemHost.mesh.material.uniforms, seconds)
   }
   if (inspection) updateInspection(seconds)
 

@@ -138,3 +138,55 @@ test('every external galaxy has individual stellar and binary routes on each of 
   assert.equal(cb1.days, 1.0961)
   assert.equal(cb1.survey, 'cb1')
 })
+
+const virgo = require('../virgo')
+const fields = require('../virgo-catalog')
+
+test('the supercluster connects catalogue groups and their galaxies without changing existing paths', () => {
+  const map = routes.create()
+  const home = map.add(map.root, 'Local Group')
+  const atlas = virgo.build(fields, sky, map, () => {})
+  assert.equal(map.resolve('#/local-group'), home)
+  assert.equal(map.resolve('#/virgo-supercluster'), atlas.route)
+  assert.equal(atlas.groups.length, 19)
+  assert.equal(atlas.galaxies.length, 1132)
+  assert.equal(new Set(atlas.galaxies.map(g => g.pgc)).size, atlas.galaxies.length)
+  for (const region of atlas.groups) {
+    assert.equal(map.resolve(region.route.href).target, region)
+    assert.ok(region.featured.length >= 2)
+    assert.ok(region.cover.featured)
+    for (const g of region.galaxies) {
+      assert.equal(g.route.parent, region.route)
+      assert.equal(map.resolve(g.route.href).target, g)
+      assert.ok(g.name && g.pgc > 0 && g.ra >= 0 && g.ra < 360 && Math.abs(g.dec) <= 90)
+      const [x, y, z] = g.position
+      assert.ok(Math.abs(Math.hypot(x, y, z - sky.centerDistance) - region.distance) < .001)
+      assert.ok(g.distance > 0)
+    }
+  }
+  const m87 = map.resolve('#/virgo-supercluster/virgo-cluster/m87').target
+  assert.equal(m87.raw, 'NGC4486')
+  assert.equal(m87.region.galaxies.length, 714)
+  assert.equal(m87.distance, 16.52 * 3261563.78)
+  assert.equal(m87.region.distance, 15.76 * 3261563.78)
+  assert.equal(map.resolve('#/virgo-supercluster/m81-group/m82').target.raw, 'NGC3034')
+})
+
+test('featured galaxies include full and preview assets, and survey requests use the galaxy coordinates', () => {
+  const atlas = virgo.build(fields, sky, routes.create(), () => {})
+  assert.equal(atlas.galaxies.filter(g => g.featured).length, 77)
+  for (const g of atlas.galaxies) {
+    if (g.featured) {
+      asset(g.id)
+      asset(g.id + '-small')
+    }
+    for (const [, id, aspect, fit, credit, source] of g.photos) {
+      assert.ok(credit && source.startsWith('https://') && aspect > 0 && fit > 0)
+      if (id === g.id) continue
+      const url = new URL(id)
+      assert.equal(url.searchParams.get('hips'), 'CDS/P/2MASS/color')
+      assert.equal(Number(url.searchParams.get('ra')), g.ra)
+      assert.equal(Number(url.searchParams.get('dec')), g.dec)
+    }
+  }
+})

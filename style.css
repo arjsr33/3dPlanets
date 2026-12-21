@@ -1583,3 +1583,16 @@ body.atlas #mainPanel {
 #stellarLabels .survey-label::before { background: currentColor !important; }
 #starPlayback + input { min-width: 80px; flex: 1; accent-color: #92cfff; }
 body.controls-hidden:not(.awake) .survey-dots { visibility: hidden; }
+
+.cosmic-field { position: absolute; inset: 0; pointer-events: none; }
+#regionSearch { width: 100%; padding: 11px; font: inherit; color: #fff; background: #101a30; border: 1px solid #465977; border-radius: 9px; }
+#stellarLabels .collection {
+  color: #d3f4ff;
+  border-color: #7acfff61;
+  background: #0b1c33ed;
+  white-space: nowrap;
+}
+#stellarLabels .collection::before { display: none; }
+#stellarLabels .collection.local-group { background: #312411ed; color: #ffde9e; border-color: #ffcd70aa; }
+#fieldStatus { color: #ffda96; }
+body.controls-hidden:not(.awake) #stellarLabels { opacity: 0; }

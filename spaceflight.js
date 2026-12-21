@@ -229,7 +229,7 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
       if (button.item !== star || button.inSystem !== !!destination) {
         button.inSystem = !!destination
         button.item = star
-        button.className = star === home ? 'our-star' : star.member ? (star.id === 'mw' ? 'member home-galaxy' : 'member') :
+        button.className = star === home ? 'our-star' : star.collection ? 'collection' + (star === beyond.local ? ' local-group' : '') : star.member ? (star.id === 'mw' ? 'member home-galaxy' : 'member') :
           star.stellar ? 'survey-label kind-' + star.kind : star.blackHole ? 'black-hole' + (star.neighbors || star.proxy ? ' estimated' : '') : destination ? 'orbit-tag' : ''
         button.textContent = star.short || star.name
         button.disabled = false

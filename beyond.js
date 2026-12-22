@@ -66,6 +66,12 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
   const local = { span: 158000, center: zero, tilt: .46, yaw: 0, fade: 1 }
   const atlas = Virgo.build(VirgoCatalog, Stellar, routes, open)
   const cosmos = createSuperclusterMap(atlas, group, overview, VirgoCatalog.field, layer)
+  const web = CosmicWeb.build(CosmicCatalog, Stellar, Virgo, routes, open)
+  const flow = createFlowMap(web, CosmicCatalog, atlas, cosmos)
+  let area = web.home
+  let flows = true
+  web.last = web.home
+  web.home.last = flow.virgo
   const nuclei = new Map()
   const centres = new Map(records.filter(b => b.kind === 'Galactic nucleus')
     .map(b => [b.image === 'm87' ? 'NGC4486' : b.name, b]))
@@ -80,7 +86,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
   const smooth = THREE.MathUtils.smoothstep
   const mix = THREE.MathUtils.lerp
   const fmt = n => n.toLocaleString('en-US', { maximumSignificantDigits: 3 })
-  const ly = n => n >= 1e6 ? fmt(n / 1e6) + ' Mly' : fmt(n) + ' ly'
+  const ly = n => n >= 1e9 ? fmt(n / 1e9) + ' Gly' : n >= 1e6 ? fmt(n / 1e6) + ' Mly' : fmt(n) + ' ly'
   let mode, selected, origin, map, transition, hover, markers = [], dirty = false
   let camera = { ...local }
   let zoom, panX, panY, photo, photoNode, imageWidth, imageHeight
@@ -127,7 +133,9 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
   }
   function row (parent, item, text, end) {
     const a = link(parent, '', item.route.href, 'atlas-row deep-row')
-    if (item.collection || item.member) {
+    if (item.web || item.home || (item.basin && !item.cover)) {
+      node('span', a, '', 'flow-icon').style.color = item.color || item.basin.color
+    } else if (item.collection || item.member) {
       const target = item.cover || (item.collection ? mw : item)
       if (target.region && !target.featured) node('span', a, '', 'star-icon')
       else {
@@ -184,12 +192,23 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     if (!before) camera = { ...local, ...map.angles }
     selected = route.target
     mode = route === group ? 'group' : route === directory ? 'holes' : route === atlas.route ? 'super' :
-      selected.collection ? 'cluster' : selected.member ? 'photo' : selected.stellar ? 'stellar' : 'record'
-    if (mode === 'super') {
-      if (before === 'cluster') lastRegion = old
+      selected.web ? 'web' : selected.collection ? 'cluster' : selected.member ? 'photo' : selected.stellar ? 'stellar' : 'record'
+    if (mode === 'web') {
+      area = selected
+      area.route.expand?.()
+      if (before === 'super' && area === web.home) area.last = flow.virgo
+      if (old?.basin === area || (area === web && old?.index && old.web)) area.last = old
+      neighborhood = old?.basin === area ? old : null
+    } else if (mode === 'super') {
+      if (before === 'cluster' && !old.basin) lastRegion = old
       if (before === 'group') lastRegion = cosmos.local
       neighborhood = before === 'cluster' ? old : null
     } else neighborhood = mode === 'cluster' ? selected : selected?.region
+    if (neighborhood?.basin) {
+      area = neighborhood.basin
+      neighborhood.route.expand()
+      cosmos.prepare(neighborhood)
+    }
     origin = old?.member && before === 'photo' ? old : mw
     if (mode === 'photo') origin = selected
     if (mode === 'stellar') origin = selected.galaxy
@@ -204,12 +223,16 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     markers = []
     scale.hidden = mode === 'record' || mode === 'photo' || mode === 'stellar'
     resetButton.hidden = false
-    const backName = mode === 'super' ? 'Local Group' : mode === 'cluster' ? 'Supercluster' :
+    const backName = mode === 'web' ? (area === web ? 'Laniakea' : area === web.home ? 'Virgo' : 'Superclusters') :
+      mode === 'super' ? 'Local Group' : mode === 'cluster' ? (selected.basin?.short || 'Supercluster') :
       mode === 'photo' ? (selected.region?.short || 'Local Group') :
         mode === 'record' || mode === 'stellar' ? (origin?.short || origin?.name || 'Black holes') : 'Milky Way'
     backButton.textContent = '← ' + backName
     resetButton.textContent = mode === 'group' ? 'Clouds' : mode === 'holes' ? 'Reset map' : 'Fit view'
-    if (mode === 'super' || mode === 'cluster') {
+    if (mode === 'web') {
+      webPanel()
+      move(area.view, animate ? 1650 : 0)
+    } else if (mode === 'super' || mode === 'cluster') {
       const all = mode === 'super'
       regionPanel(all ? null : selected)
       move(all ? cosmos.overview : selected.view, animate ? 1650 : 0)
@@ -247,7 +270,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
         targetView(1, 0, 0)
       }
       const span = (selected.region?.distance || selected.distance) * selected.arcmin * Math.PI / 10800 * 1.35
-      move({ ...camera, center: selected.point, span, fade: 0, outer: 0 }, animate && !returning ? 1900 : 0)
+      move({ ...camera, center: selected.point, span, fade: 0, outer: 0, web: 0 }, animate && !returning ? 1900 : 0)
     } else if (mode === 'holes') {
       holePanel()
       resetMap(animate)
@@ -258,15 +281,92 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     }
   }
 
+  function groupCredit (region) {
+    if (region) note('2MASS group ID (Nest) ' + region.nest + ' · ' + region.basin.short + ' flow basin')
+    link(panel, 'Tully · 2MASS groups ↗', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/149/171', 'deep-source')
+    link(panel, 'NGC and IC names adapted from OpenNGC · Mattia Verga ↗', 'https://github.com/mattiaverga/OpenNGC', 'deep-source')
+    link(panel, 'Cross-identifications · CC BY-SA 4.0 ↗', 'https://creativecommons.org/licenses/by-sa/4.0/', 'deep-source')
+  }
+
+  function webPanel () {
+    const whole = area === web
+    const basins = whole ? web.basins : [area]
+    const groups = basins.flatMap(b => { b.route.expand(); return b.groups })
+    const total = groups.reduce((n, g) => n + g.count, 0)
+    const number = n => n.toLocaleString('en-US')
+    heading(whole ? 'Large-scale structure' : 'Cosmicflows-4 · Flow basin', area.name,
+      number(groups.length) + ' groups · ' + number(total) + ' selectable galaxies')
+    if (!whole) link(panel, 'Zoom out to nearby superclusters →', web.route.href, 'deep-action')
+    const toggle = node('label', panel, '', 'flow-toggle')
+    const checkbox = node('input', toggle)
+    checkbox.type = 'checkbox'
+    checkbox.checked = flows
+    checkbox.onchange = () => { flows = checkbox.checked; dirty = true }
+    node('span', toggle, 'Show reconstructed flows')
+    note(whole ? 'Zoom over a colored ring to enter a supercluster. Laniakea is home to the Milky Way.' :
+      'Zoom over a ring to enter a group. Drag to rotate the map. Distances are measured from the Sun.')
+    const search = node('input', panel)
+    search.type = 'search'
+    search.id = 'regionSearch'
+    search.placeholder = whole ? 'Find a supercluster, group or galaxy' : 'Find a group or galaxy'
+    search.setAttribute('aria-label', search.placeholder)
+    const count = note('')
+    const list = node('div', panel, '', 'region-list')
+    const more = action(panel, 'Show more', () => { limit += 32; refresh() })
+    more.className = 'deep-action'
+    const destinations = whole ? [...basins] : area === web.home ? [flow.virgo, ...groups] : groups
+    let limit = 20
+    function refresh () {
+      const key = Stellar.searchKey(search.value)
+      const found = key ? destinations.filter(g => (g.search || Stellar.searchKey(g.name)).includes(key)) : [...destinations]
+      if (key && whole) {
+        if ('virgosupercluster'.includes(key)) found.push(flow.virgo)
+        found.push(...groups.filter(g => g.search.includes(key)))
+      }
+      let matches = found.length
+      if (key) {
+        for (const group of groups) {
+          group.rows.forEach(([pgc, raw], i) => {
+            if (!Stellar.searchKey(Virgo.displayName(raw, pgc) + ' PGC ' + pgc).includes(key)) return
+            matches++
+            if (found.length >= limit) return
+            group.route.expand()
+            found.push(group.galaxies[i])
+          })
+        }
+      }
+      count.textContent = key ? number(matches) + ' matching destinations' : whole ? 'Six nearby flow basins' : 'Groups and clusters'
+      list.replaceChildren()
+      for (const item of found.slice(0, limit)) {
+        const desc = item.web ? number(item.count) + ' groups' : item.home ? 'Local Group · Milky Way' :
+          item.region ? item.region.name : (item.alias ? item.alias + ' · ' : '') + item.count + ' galaxies'
+        row(list, item, desc, item.distance ? ly(item.distance) : item === web.home || item.home ? 'Home' : '→')
+      }
+      hover = key ? found[0] : null
+      more.hidden = matches <= limit
+      dirty = true
+    }
+    search.oninput = () => { limit = 20; refresh() }
+    refresh()
+    note('Points trace 43,038 galaxies from the 2MASS Redshift Survey. Faint background points provide context. The survey misses many galaxies behind the Milky Way.')
+    note('Curves follow reconstructed galaxy motions. Each color marks a region flowing toward the same attractor. Boundaries vary by model. Some reconstructions place Laniakea inside the larger Shapley basin.')
+    note('Groups use a shared estimated distance and the nearest Cosmicflows-4 grid cell. The map uses H₀ = 75 km/s/Mpc. Mly and Gly mean million and billion light-years.')
+    link(panel, 'Dupuy & Courtois · Cosmicflows-4 ↗', 'https://arxiv.org/abs/2305.02339', 'deep-source')
+    link(panel, 'Valade et al. · Basin uncertainties ↗', 'https://www.nature.com/articles/s41550-024-02370-0', 'deep-source')
+    groupCredit()
+  }
+
   function regionPanel (region) {
     const all = !region
     if (all) {
       heading('Local Supercluster', 'Virgo Supercluster', cosmos.regions.length + ' groups and clusters to explore')
+      link(panel, 'Zoom out to Laniakea →', web.home.route.href, 'deep-action')
       note('Zoom over a ring to visit a group. Drag to rotate the map.')
     } else {
-      heading(region.name.endsWith('Cluster') ? 'Galaxy cluster' : 'Galaxy group', region.name,
-        ly(region.distance) + ' from the Sun · ±' + region.error + '%')
-      link(panel, 'Zoom out to Virgo Supercluster →', atlas.route.href, 'deep-action')
+      const parent = region.basin?.route || atlas.route
+      heading(region.name.endsWith('Cluster') || /^Abell /.test(region.name) ? 'Galaxy cluster' : 'Galaxy group', region.name,
+        (region.alias ? region.alias + ' · ' : '') + ly(region.distance) + ' from the Sun' + (region.error ? ' · ±' + region.error + '%' : ''))
+      link(panel, 'Zoom out to ' + parent.name + ' →', parent.href, 'deep-action')
     }
     const search = node('input', panel)
     search.type = 'search'
@@ -306,7 +406,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     if ((region?.featured || atlas.galaxies).some(g => g.photos[0][4] === Virgo.legacy)) {
       link(panel, Virgo.legacy, 'https://www.legacysurvey.org/acknowledgment/', 'deep-source')
     }
-    link(panel, 'Kourkchi & Tully · Galaxy groups ↗', Virgo.catalog, 'deep-source')
+    if (region?.basin) groupCredit(region)
+    else link(panel, 'Kourkchi & Tully · Galaxy groups ↗', Virgo.catalog, 'deep-source')
     if (all) link(panel, 'NASA · The Local Supercluster ↗',
       'https://imagine.gsfc.nasa.gov/features/cosmic/local_supercluster_info.html', 'deep-source')
   }
@@ -515,18 +616,20 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
       fact(facts, 'Right ascension', g.ra.toFixed(4) + '°')
       fact(facts, 'Declination', g.dec.toFixed(4) + '°')
       fact(facts, 'PGC number', g.pgc)
-      if (g.mag != null) fact(facts, 'B magnitude', g.mag)
+      if (g.mag != null) fact(facts, g.region.basin ? 'K magnitude' : 'B magnitude', g.mag)
       fact(facts, 'Map distance', ly(g.region.distance))
       note(g.error ? 'Individual distance uncertainty ±' + g.error + '%. The map uses the group distance.' :
         'The distance shown is the group estimate. This catalogue gives no separate distance for the galaxy.')
       link(panel, 'Return to ' + g.region.name, g.region.route.href, 'deep-action')
-      link(panel, 'Kourkchi & Tully · Catalogue ↗', Virgo.catalog, 'deep-source')
+      if (g.region.basin) groupCredit(g.region)
+      else link(panel, 'Kourkchi & Tully · Catalogue ↗', Virgo.catalog, 'deep-source')
     } else fact(facts, 'Optical diameter', fmt(g.arcmin) + '′')
     const credits = node('div', panel, '', 'deep-note')
     link(credits, band + ' ↗', url)
     if (credit !== Virgo.legacy) node('p', credits, credit)
-    if (credit === Virgo.legacy || credit.startsWith('ESO')) link(credits, 'CC BY 4.0 · Resized and edge-faded', 'https://creativecommons.org/licenses/by/4.0/')
-    if (g.region) link(panel, 'Virgo Supercluster →', atlas.route.href, 'deep-action')
+    if (credit === Virgo.legacy || credit.startsWith('ESO') || url.includes('esahubble.org')) link(credits, 'CC BY 4.0 · Resized and edge-faded', 'https://creativecommons.org/licenses/by/4.0/')
+    if (g.region?.basin) link(panel, g.region.basin.name + ' →', g.region.basin.route.href, 'deep-action')
+    else if (g.region) link(panel, 'Virgo Supercluster →', atlas.route.href, 'deep-action')
     else link(panel, 'View all galaxies →', group.href, 'deep-action')
   }
 
@@ -804,6 +907,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     const outer = camera.outer || 0
     const isCluster = mode === 'cluster'
     const isSuper = mode === 'super'
+    const isWeb = mode === 'web'
+    if (camera.web > 0) flow.draw(renderer, lens, camera, flows)
     const inLocal = isGroup || (isSuper && !neighborhood && outer < 1)
     const { span, fade } = camera
     markers = []
@@ -843,12 +948,13 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
           imageWidth * zoom * (1 - fade), imageHeight * zoom * (1 - fade), 1 - fade)
       }
     }
-    if (isSuper || isCluster || isGroup || (isPhoto && neighborhood)) {
+    if (isWeb || isSuper || isCluster || isGroup || (isPhoto && neighborhood)) {
       cosmos.draw(w, h, camera, neighborhood, hover, xy, mark, (star, at, radius) => {
         if (inFrame(at.x, at.y)) markers.push({ star, ...at, radius })
-      }, isSuper || isCluster)
+      }, isSuper || isCluster, camera.web > 0
+        ? (ctx, pin) => flow.pins(ctx, camera, area, hover, xy, mark, pin, isWeb) : null)
     }
-    if (inLocal || isCluster || (isSuper && neighborhood) || isPhoto) {
+    if (inLocal || isCluster || ((isSuper || isWeb) && neighborhood) || isPhoto) {
       const intro = neighborhood ? 1 - outer : smooth(span, 158000, 420000) * (1 - outer)
       const atHome = xy(mw)
       const away = smooth(span, 450000, 1300000)
@@ -902,7 +1008,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
         mark(b, at, 10, 15)
       }
     }
-    if (mode === 'group' || mode === 'holes' || isSuper || isCluster) {
+    if (mode === 'group' || mode === 'holes' || isSuper || isWeb || isCluster) {
       const scaleUnit = 10 ** Math.floor(Math.log10(span * .17))
       const length = [5, 2, 1].find(k => scaleUnit * k < span * .23) * scaleUnit
       scale.firstChild.textContent = ly(length)
@@ -931,7 +1037,9 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
       // Interpolate the pivot in distance, so the destination stays inside
       // the narrowing field of view while magnification changes exponentially.
       const f = from.span === to.span ? u : (span - from.span) / (to.span - from.span)
-      camera = { span, outer: mix(from.outer || 0, to.outer || 0, u), center: from.center.clone().lerp(to.center, f), tilt: mix(from.tilt, to.tilt, u),
+      camera = { span, basin: to.basin || from.basin, emphasis: mix(from.emphasis || 0, to.emphasis || 0, u),
+        web: mix(from.web || 0, to.web || 0, u), outer: mix(from.outer || 0, to.outer || 0, u),
+        center: from.center.clone().lerp(to.center, f), tilt: mix(from.tilt, to.tilt, u),
         yaw: mix(from.yaw, to.yaw, u), fade: mix(from.fade, to.fade, u) }
       if (u === 1) { transition = null; camera = { ...to } }
     }
@@ -960,7 +1068,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
   function back () {
     if (departingHole || mode === 'leaving') return
     if (mode === 'super') return go(group)
-    if (mode === 'cluster') return go(atlas.route)
+    if (mode === 'web') return go(area === web ? web.home.route : area === web.home ? atlas.route : web.route)
+    if (mode === 'cluster') return go(selected.basin?.route || atlas.route)
     if (mode === 'photo') return go(selected.region?.route || group)
     if (mode === 'record' || mode === 'stellar') return go(origin?.route || directory)
     go(milkyWay)
@@ -999,7 +1108,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     }
     // Let one continuous gesture finish its scale change before
     // interpreting the moving targets underneath the pointer again.
-    if (event && transition?.ms > 500 && (mode === 'super' || mode === 'cluster')) return
+    const mapped = mode === 'super' || mode === 'cluster' || mode === 'web'
+    if (event && transition?.ms > 500 && mapped) return
     const item = event && pick(x, y)
     if (factor > 1 && item) {
       if (item !== selected) go(item.route)
@@ -1007,23 +1117,27 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     }
     if (mode === 'group' && factor > 1 && !event && !transition && camera.span === overview.span) return go(mw.route)
     const target = transition?.to || camera
-    if (mode === 'super' || mode === 'cluster') {
-      const wide = mode === 'super'
-      const view = wide ? cosmos.overview : selected.view
+    if (mapped) {
+      const wide = mode !== 'cluster'
+      const view = mode === 'super' ? cosmos.overview : selected.view
       if (factor < 1 && target.span >= view.span) {
-        if (!wide && !transition) go(atlas.route)
+        if (!transition) {
+          if (mode === 'super') go(web.home.route)
+          else if (mode === 'cluster') go(selected.basin?.route || atlas.route)
+          else if (area !== web) go(web.route)
+        }
         return
       }
       if (factor > 1 && event && target.span >= view.span) {
         let nearest = Infinity
         zoomFocus = null
         for (const marker of markers) {
-          if (wide ? !marker.star.collection : !marker.star.featured) continue
+          if (wide ? !marker.star.collection : (!selected.basin && !marker.star.featured)) continue
           const distance = Math.hypot(x - marker.x, y - marker.y)
           if (distance < nearest) { nearest = distance; zoomFocus = marker.star }
         }
       }
-      const center = zoomFocus || (wide ? lastRegion : selected.cover)
+      const center = zoomFocus || (mode === 'web' ? area.last || area.groups[0] : wide ? lastRegion : selected.cover)
       if (factor > 1 && !event && !transition) return go(center.route)
       const span = Math.min(view.span, target.span / factor ** 2)
       if (span < view.span * .21) return go(center.route)
@@ -1086,7 +1200,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
         resetButton.textContent = 'Full group'
       }
     } else if (mode === 'super') move(cosmos.overview, 800)
-    else if (mode === 'cluster') move(selected.view, 800)
+    else if (mode === 'cluster' || mode === 'web') move(selected.view, 800)
     else if (mode === 'holes') resetMap(true)
     else if (mode === 'photo') resetPhoto()
     else if (mode === 'stellar') { distant.reset(); track(-1) }

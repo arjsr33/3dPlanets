@@ -1596,3 +1596,19 @@ body.controls-hidden:not(.awake) .survey-dots { visibility: hidden; }
 #stellarLabels .collection.local-group { background: #312411ed; color: #ffde9e; border-color: #ffcd70aa; }
 #fieldStatus { color: #ffda96; }
 body.controls-hidden:not(.awake) #stellarLabels { opacity: 0; }
+
+.flow-toggle { display: flex; align-items: center; gap: 8px; margin-top: 14px; cursor: pointer; }
+.flow-toggle input { width: 16px; height: 16px; accent-color: #92cfff; }
+.flow-icon {
+  justify-self: center;
+  width: 15px;
+  height: 15px;
+  border: 2px solid;
+  box-shadow: 0 0 10px currentColor, inset 0 0 5px currentColor;
+  border-radius: 50%;
+}
+#stellarLabels .collection.flow-label {
+  color: var(--basin);
+  border-color: var(--basin);
+  background: #080f21ed;
+}

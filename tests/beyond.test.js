@@ -190,3 +190,79 @@ test('featured galaxies include full and preview assets, and survey requests use
     }
   }
 })
+
+const cosmic = require('../cosmic')
+const survey = require('../cosmic-catalog')
+
+test('deep links load only the requested basin and group on a fresh map', () => {
+  const map = routes.create()
+  const web = cosmic.build(survey, sky, virgo, map, () => {})
+  const base = '#/nearby-superclusters'
+  assert.equal(map.resolve(base).target, web)
+  assert.equal(web.home.short, 'Laniakea')
+  assert.equal(web.basins.length, 6)
+  assert.ok(web.basins.every(b => !b.groups))
+  const link = base + '/perseus-pisces/perseus-cluster/ngc-1275'
+  const g = map.resolve(link).target
+  assert.equal(g.region.nest, 200001)
+  assert.equal(g.region.basin.short, 'Perseus–Pisces')
+  assert.equal(g.photos[0][0], 'Hubble')
+  assert.equal(g.region.distance, 52.8 * cosmic.unit)
+  assert.equal(map.resolve(link).target, g)
+  assert.equal(map.resolve(link + '/unknown'), null)
+  assert.equal(web.home.groups, undefined)
+  assert.equal(map.resolve(base + '/laniakea/centaurus-cluster/ngc-4696').target.raw, 'NGC4696')
+  assert.equal(map.resolve(base + '/shapley/coma-cluster/ngc-4889').target.raw, 'NGC4889')
+})
+
+test('each surveyed group and member has a unique route and a position at the adopted group distance', () => {
+  const map = routes.create()
+  const web = cosmic.build(survey, sky, virgo, map, () => {})
+  const nests = new Set()
+  const seen = new Set(fields.groups.flatMap(g => g[6].map(row => row[0])))
+  let count = 0, bundled = 0
+  for (const b of web.basins) {
+    b.route.expand()
+    assert.equal(b.groups.length, b.count)
+    assert.ok(b.groups.length > 0 && b.groups[0].cover.featured)
+    for (const group of b.groups) {
+      assert.equal(nests.has(group.nest), false)
+      nests.add(group.nest)
+      assert.equal(map.resolve(group.route.href).target, group)
+      group.route.expand()
+      assert.ok(group.galaxies.length >= 2)
+      for (const g of group.galaxies) {
+        assert.equal(seen.has(g.pgc), false)
+        seen.add(g.pgc)
+        count++
+        assert.equal(map.resolve(g.route.href).target, g)
+        const [x, y, z] = g.position
+        assert.ok(Math.abs(Math.hypot(x, y, z - sky.centerDistance) - group.distance) < .001)
+        const field = new URL(g.photos.at(-1)[5])
+        assert.equal(Number(field.searchParams.get('ra')), g.ra)
+        assert.equal(Number(field.searchParams.get('dec')), g.dec)
+        if (g.featured) {
+          bundled++
+          asset(g.id)
+          asset(g.id + '-small')
+        }
+      }
+    }
+  }
+  assert.equal(nests.size, 5532)
+  assert.equal(count, 21263)
+  assert.equal(bundled, 66)
+  assert.equal(count + survey.field.length / 3, 43038)
+})
+
+test('each CF4 flow basin has finite sampled paths in the map frame', () => {
+  assert.equal(survey.paths.length, 6)
+  for (const basin of survey.paths) {
+    assert.ok(basin.length > 0)
+    for (const path of basin) {
+      assert.equal(path.length % 3, 0)
+      assert.ok(path.length >= 6)
+      assert.ok(path.every(n => Number.isInteger(n) && Math.abs(n) < 5000))
+    }
+  }
+})

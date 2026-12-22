@@ -13,6 +13,9 @@ const Virgo = (() => {
     NGC0253: 'Sculptor Galaxy', NGC5236: 'Southern Pinwheel', NGC4486: 'Virgo A'
   }
   const highlights = {
+    NGC4696: 'Dusty filaments curl around the bright center of the largest galaxy in the Centaurus Cluster.',
+    NGC1275: 'The red threads are filaments of gas extending into the hot atmosphere of the Perseus Cluster.',
+    NGC4889: 'This giant elliptical lies in the Coma Cluster. Hundreds of more distant galaxies are visible in this Hubble field.',
     NGC4486: 'Look just beside the bright core for a narrow jet. Its source is the region around M87*, the first black hole imaged by the Event Horizon Telescope.',
     NGC3031: 'Follow the dust lanes along the spiral arms, from the bright central bulge out to the blue knots of young stars.',
     NGC3034: 'M82 appears nearly edge-on. Intense star formation in its center drives a wind of gas out of the disk.',
@@ -32,18 +35,25 @@ const Virgo = (() => {
       '&dec=' + dec + '&format=jpg'
   }
 
+  function displayName (raw, pgc) {
+    return raw.replace(/^(NGC|IC|PGC|UGC)0*(\d+)/, '$1 $2') || 'PGC ' + pgc
+  }
+
   function galaxy (row, region, sky) {
     const [pgc, raw, ra, dec, l, b, t, distance, error, mag, photo] = row
-    const [source, aspect, arcmin = 5, messier, credit] = photo || []
-    const id = 'v' + pgc
-    const alternate = raw.replace(/^(NGC|IC|PGC|UGC)0*(\d+)/, '$1 $2') || 'PGC ' + pgc
+    const [source, aspect, arcmin = 5, reference, credit] = photo || []
+    const messier = source === 'ESA' ? null : reference
+    const id = (region.basin ? 'n' : 'v') + pgc
+    const alternate = displayName(raw, pgc)
     const name = messier ? 'M' + messier : raw === 'NGC5128' ? 'Centaurus A' : alternate
     const alias = [alternate, nicknames[raw]].filter(n => n && n !== name).join(' · ') || 'PGC ' + pgc
     const position = sky.position(l, b, region.distance)
     const photos = []
     const detail = highlights[raw] || ''
     const infrared = fieldURL(ra, dec, arcmin)
-    if (source === 'Hubble') {
+    if (source === 'ESA') {
+      photos.push(['Hubble', id, aspect, 1.2, credit, 'https://esahubble.org/images/' + reference + '/', detail])
+    } else if (source === 'Hubble') {
       photos.push(['Hubble', id, aspect, Math.min(1.27, 1.1 / aspect), credit,
         'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-' + messier + '/',
         detail || 'Hubble’s field can cover just part of a galaxy. Compare the distribution of light with the wider infrared field.'])
@@ -80,7 +90,7 @@ const Virgo = (() => {
     })
     return { route, groups, galaxies: groups.flatMap(g => g.galaxies) }
   }
-  return { build, catalog, legacy, mass }
+  return { build, galaxy, displayName, catalog, legacy, mass }
 })()
 if (typeof module !== 'undefined') module.exports = Virgo
 
@@ -95,7 +105,8 @@ function createSuperclusterMap (atlas, home, localView, field, layer) {
   const context = field.map(([l, b, d]) => ({
     point: new THREE.Vector3(...Stellar.position(l, b, d * 3261563.78))
   }))
-  for (const region of atlas.groups) {
+  function prepare (region) {
+    if (region.view) return
     region.point = new THREE.Vector3(...region.position)
     // Start looking along the sightline from the Sun. Fit even sparse
     // groups by their angular extent instead of a fixed camera distance.
@@ -111,6 +122,7 @@ function createSuperclusterMap (atlas, home, localView, field, layer) {
       tilt: Math.acos(eye.y), fade: 1, outer: 0 }
   }
 
+  atlas.groups.forEach(prepare)
   const canvas = document.createElement('canvas')
   canvas.className = 'cosmic-field'
   // Composite the point field on the CPU. Thousands of tiny additive
@@ -131,7 +143,7 @@ function createSuperclusterMap (atlas, home, localView, field, layer) {
     ctx.globalAlpha = alpha
     ctx.drawImage(glow, at.x - size / 2, at.y - size / 2, size, size)
   }
-  function draw (w, h, camera, focus, hover, xy, mark, pin, active) {
+  function draw (w, h, camera, focus, hover, xy, mark, pin, active, drawPins) {
     if (!canvas.isConnected) layer.prepend(canvas)
     const dpr = Math.max(1, Math.min(2, devicePixelRatio))
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -141,29 +153,30 @@ function createSuperclusterMap (atlas, home, localView, field, layer) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, w, h)
     const outer = camera.outer || 0
+    const nearby = Math.max(0, outer - (camera.web || 0))
     const opacity = camera.fade
     ctx.globalCompositeOperation = 'source-over'
-    if (outer > 0) {
-      for (const g of context) light(xy(g), 6, .58 * outer)
+    if (nearby > 0) {
+      for (const g of context) light(xy(g), 6, .58 * nearby)
     }
-    for (const region of atlas.groups) {
-      const alpha = region === focus ? opacity : outer
+    for (const region of focus?.basin ? [focus] : atlas.groups) {
+      const alpha = region === focus ? opacity * (1 - (camera.web || 0)) : nearby
       if (!alpha) continue
       for (const g of region.galaxies) {
         const at = xy(g)
         if (!at) continue
         const emphasis = g === hover
-        const power = g.featured ? 1 : Math.max(.28, Math.min(.86, (21 - (g.mag || 16)) / 9))
+        const power = g.featured ? 1 : region.basin ? Math.max(.45, Math.min(.94, (14 - g.mag) / 5)) : Math.max(.28, Math.min(.86, (21 - (g.mag || 16)) / 9))
         const detail = (region === focus ? 1 - outer : 0)
         const size = emphasis ? 45 : 3 + power * 5 + detail * 9
         light(at, size, alpha * power)
         if (active && region === focus && outer < .4) {
-          if (emphasis) mark(g, at, 14, 18)
+          if (emphasis || (region.basin && !region.featured.length)) mark(g, at, 14, 18)
           else if (!g.featured) pin(g, at, 7)
         }
       }
     }
-    if (outer > 0) {
+    if (nearby > 0) {
       const priority = hover?.collection ? hover : hover?.region
       const ordered = [...regions].sort((a, b) => {
         const weight = g => g === priority ? 3 : g === local ? 2 : g.name.endsWith('Cluster') ? 1 : 0
@@ -175,17 +188,18 @@ function createSuperclusterMap (atlas, home, localView, field, layer) {
         const home = g === local
         const major = home || g === atlas.groups[0]
         const radius = (major ? 12 : 7) + (g === hover ? 5 : 0)
-        light(at, radius * 7, outer * .64)
+        light(at, radius * 7, nearby * .64)
         ctx.strokeStyle = home ? '#ffcf77' : '#93d9ff'
         ctx.lineWidth = major ? 1.8 : 1
-        ctx.globalAlpha = outer * .9
+        ctx.globalAlpha = nearby * .9
         ctx.beginPath()
         ctx.arc(at.x, at.y, radius, 0, Math.PI * 2)
         ctx.stroke()
-        if (active && outer > .6) mark(g, at, Math.max(15, radius * 1.4), radius + 6)
+        if (active && nearby > .6) mark(g, at, Math.max(15, radius * 1.4), radius + 6)
       }
     }
+    drawPins?.(ctx, pin)
     ctx.globalAlpha = 1
   }
-  return { draw, overview, local, regions }
+  return { draw, overview, local, regions, prepare }
 }

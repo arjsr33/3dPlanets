@@ -1188,6 +1188,7 @@ function setupPointerControls () {
   const touches = new Map()
   let pinchDistance = 0
   let pinchCenter = null
+  let pinchRoute
 
   function touchDistance () {
     const [a, b] = touches.values()
@@ -1236,6 +1237,7 @@ function setupPointerControls () {
     const [a, b] = touches.values()
     pinchCenter = { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }
     pinchDistance = touchDistance()
+    pinchRoute = document.body.classList.contains('deep-view') ? location.hash : null
     // A pinch may straddle a planet name and the canvas. Keep both fingers
     // captured even when the label disappears during the flight.
     for (const id of touches.keys()) canvas.setPointerCapture(id)
@@ -1264,9 +1266,12 @@ function setupPointerControls () {
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
       const distance = touchDistance()
       if (distance && pinchDistance) {
+        // A continuous pinch should not activate another destination as
+        // soon as the first one opens, even with reduced motion enabled.
+        if (pinchRoute && pinchRoute !== location.hash) return
         if (pinchCenter) zoomAt(pinchCenter, distance / pinchDistance)
         else zoomBy(distance / pinchDistance)
-        pinchCenter = null
+        if (!pinchRoute) pinchCenter = null
       }
       pinchDistance = distance
       return

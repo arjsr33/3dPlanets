@@ -231,6 +231,11 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
         button.item = star
         button.className = star === home ? 'our-star' : star.collection ? 'collection' + (star === beyond.local ? ' local-group' : '') : star.member ? (star.id === 'mw' ? 'member home-galaxy' : 'member') :
           star.stellar ? 'survey-label kind-' + star.kind : star.blackHole ? 'black-hole' + (star.neighbors || star.proxy ? ' estimated' : '') : destination ? 'orbit-tag' : ''
+        const color = star.collection && (star.color || star.basin?.color)
+        if (color) {
+          button.classList.add('flow-label')
+          button.style.setProperty('--basin', color)
+        }
         button.textContent = star.short || star.name
         button.disabled = false
         button.onclick = () => go(star === destination ? star.star : star.route)

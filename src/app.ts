@@ -340,35 +340,41 @@ function addBodyLabel (state: SolarBody) {
   state.label = label
 }
 
+// Keep clocks and routes for every moon. Allocate its render resources
+// only on the first visit to a system that displays it.
+function createBodyGraphics (state: SolarBody) {
+  const { data, minor } = state
+  const mesh = Surfaces.create(data)
+  const path = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({
+    color: minor ? data.color : 0x8496ba, transparent: true,
+    opacity: data.type === 'Dwarf planet' ? 0.21 : 0.4, depthWrite: false
+  }))
+  const trailGeometry = new THREE.BufferGeometry()
+  const positions = new THREE.BufferAttribute(new Float32Array(trailLength * 3), 3)
+  positions.setUsage(THREE.DynamicDrawUsage)
+  trailGeometry.setAttribute('position', positions)
+  const trail = new THREE.Line(trailGeometry, new THREE.LineBasicMaterial({
+    color: data.color, transparent: true, opacity: 0.95, depthWrite: false
+  }))
+  trail.frustumCulled = false
+  Object.assign(state, { mesh, path, trail })
+  if (!data.parent) solarGroup.add(mesh, path, trail)
+  addBodyLabel(state)
+  if (data.type === 'Comet') {
+    state.tail = createCometTail()
+    solarGroup.add(state.tail)
+  }
+  if (data.type) state.label.className = minor ? 'small-name' : 'world-name'
+}
+
 function createPlanets () {
   addBodyLabel(star)
   const records = [...planetData.map(Appearance.apply), ...Catalog]
   records.forEach(data => {
-    const mesh = Surfaces.create(data)
     const minor = ['Asteroid', 'Comet'].includes(data.type ?? '')
-    const path = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({
-      color: minor ? data.color : 0x8496ba, transparent: true,
-      opacity: data.type === 'Dwarf planet' ? 0.21 : 0.4, depthWrite: false
-    }))
-    const trailGeometry = new THREE.BufferGeometry()
-    const positions = new THREE.BufferAttribute(new Float32Array(trailLength * 3), 3)
-    positions.setUsage(THREE.DynamicDrawUsage)
-    trailGeometry.setAttribute('position', positions)
-    const trail = new THREE.Line(trailGeometry, new THREE.LineBasicMaterial({
-      color: data.color, transparent: true, opacity: 0.95, depthWrite: false
-    }))
-    trail.frustumCulled = false
-    const group = data.parent ? moonGroup : solarGroup
-    group.add(mesh, path, trail)
-
-    const state = { mesh, data, minor, path, trail, days: 0, speedMultiplier: 1 } as SolarBody
-    addBodyLabel(state)
-    if (data.type === 'Comet') {
-      state.tail = createCometTail()
-      solarGroup.add(state.tail)
-    }
-    if (data.type) state.label.className = minor ? 'small-name' : 'world-name'
-    else planets.push(state)
+    const state = { data, minor, days: 0, speedMultiplier: 1 } as SolarBody
+    if (!data.parent) createBodyGraphics(state)
+    if (!data.type) planets.push(state)
     bodies.push(state)
   })
   solarBodies = bodies.filter(body => !body.data.parent)
@@ -443,13 +449,15 @@ function setOrbitScale () {
     }
     mesh.material.uniforms.localSystem.value = !!systemHost
     mesh.scale.set(1, data.polar / data.equatorial, data.depth ?? 1).multiplyScalar(planet.radius)
-    if (planet !== systemHost) {
+    if (planet !== systemHost && (planet.plottedOrbit !== orbit || planet.plottedAxis !== planet.axis)) {
       const segments = data.simplified ? 96 : 512
-      const points = Array.from({ length: segments }, (_, j) =>
-        new THREE.Vector3().fromArray(orbit.point(2 * Math.PI * j / segments, planet.axis)))
+      const points = new Float32Array(segments * 3)
+      for (let j = 0; j < segments; j++) points.set(orbit.point(2 * Math.PI * j / segments, planet.axis), j * 3)
       path.material.opacity = data.simplified && planet.host?.dense ? 0.035 : data.simplified ? 0.17 : path.material.opacity
       path.geometry.dispose()
-      path.geometry = new THREE.BufferGeometry().setFromPoints(points)
+      path.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(points, 3))
+      planet.plottedOrbit = orbit
+      planet.plottedAxis = planet.axis
     }
     trail.geometry.setDrawRange(0, 0)
     updatePlanetPosition(planet)
@@ -528,6 +536,7 @@ function updateVisibility () {
   byId('systemView').hidden = !systemHost || !!inspection
   const active = new Set(activeBodies)
   bodies.forEach(planet => {
+    if (!planet.mesh) return
     const enabled = planet.minor ? minor : planet.data.type !== 'Dwarf planet' || dwarfs
     const visible = !inspection && (active.has(planet) ? !!systemHost || enabled : showSolar && !planet.host && enabled)
     const showPath = visible && planet !== systemHost
@@ -560,6 +569,7 @@ function positionPlanetLabels () {
     return
   }
   const sunRadius = sun.scale.x * focalLength / cameraDistance
+  if (!systemHost) Surfaces.refineSun(sun.material.uniforms, sunRadius * renderer.getPixelRatio())
   const occupied = systemHost ? [] : [{ x: width / 2, y: height / 2, w: sunRadius, h: sunRadius }]
   if (systemHost && !document.body.classList.contains('controls-hidden')) {
     occupied.push({ x: width / 2, y: height, w: width / 2, h: 92 })
@@ -567,7 +577,6 @@ function positionPlanetLabels () {
   }
   const visible = []
   if (labelsVisible && !systemHost) {
-    star.label.hidden = false
     visible.push({ x: width / 2, y: height / 2, radius: sunRadius, label: star.label, secondary: false })
   }
 
@@ -579,8 +588,10 @@ function positionPlanetLabels () {
     if (radius > 0) Surfaces.refine(mesh, radius * renderer.getPixelRatio())
     if (!labelsVisible || !named) return
     point.applyMatrix4(camera.projectionMatrix)
-    label.hidden = Math.abs(point.x) > 1 || Math.abs(point.y) > 1 || Math.abs(point.z) > 1
-    if (label.hidden) return
+    if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1 || Math.abs(point.z) > 1) {
+      if (!label.hidden) label.hidden = true
+      return
+    }
 
     const x = Math.round((point.x + 1) * width / 2)
     const y = Math.round((1 - point.y) * height / 2)
@@ -605,13 +616,15 @@ function positionPlanetLabels () {
         )) continue
 
         occupied.push({ x: column, y: row, w: halfWidth, h: 8 })
-        label.style.setProperty('--leader', Math.max(0, gap - radius - 10) + 'px')
+        if (label.hidden) label.hidden = false
+        const leader = Math.max(0, Math.round(gap - radius - 10)) + 'px'
+        if (label.style.getPropertyValue('--leader') !== leader) label.style.setProperty('--leader', leader)
         label.classList.toggle('below', row > y)
         label.style.transform = `translate(${column}px, ${row}px) translate(-50%, -50%)`
         return
       }
     }
-    label.hidden = true
+    if (!label.hidden) label.hidden = true
   })
 }
 
@@ -657,18 +670,22 @@ function createStarField () {
 function browseCatalog () {
   const term = searchBodies.value.trim().toLowerCase()
   const group = bodyGroup.value
-  let count = 0
+  const rows: HTMLElement[] = []
   const aliases: Record<string, string> = { Sun: 'sol sunspots solar flare photosphere corona', Halley: '1p', '67P': 'churyumov gerasimenko', Moon: 'luna', Hiʻiaka: 'hiiaka hi’iaka hi\'iaka', 'MK 2': 'mk2 s/2015 (136472) 1' }
-  for (const { row, data } of [star, ...bodies]) {
+  for (const [index, planet] of [star, ...bodies].entries()) {
+    const { data } = planet
     const type = data.type || 'Planet'
     const text = [data.name, type, data.parent, aliases[data.name]].join(' ').toLowerCase()
     const selected = group === data.parent && systemHost && !systemHost.showAll && data.simplified
     const match = text.includes(term) || (term.startsWith('s/') &&
       data.name.toLowerCase().replaceAll(' ', '').includes(term.replaceAll(' ', '')))
     const visible = [type, data.parent, 'all'].includes(group) || (group === 'overview' && (type === 'Star' || type === 'Planet'))
-    row.hidden = term ? !match : selected || !visible
-    if (!row.hidden) count++
+    if (term ? !match : selected || !visible) continue
+    planet.row ??= createCatalogRow(planet, planet === star ? bodies.length : index - 1)
+    rows.push(planet.row)
   }
+  byId('planetControls').replaceChildren(...rows)
+  const count = rows.length
   const inSystem = !term && group === systemHost?.data.name
   byId('resultCount').textContent = inSystem ? '' : String(count)
   document.querySelector<HTMLElement>('.control-hint')!.textContent = inSystem
@@ -690,6 +707,11 @@ function moonStatus (host: SolarBody) {
 function refreshSystem () {
   const host = systemHost!
   const moons = (host.showAll ? host.moons : host.featured).slice().sort((a, b) => a.orbit.a - b.orbit.a)
+  moonGroup.clear()
+  for (const moon of moons) {
+    if (!moon.mesh) createBodyGraphics(moon)
+    moonGroup.add(moon.mesh, moon.path, moon.trail)
+  }
   activeBodies = [host, ...moons]
   byId('systemTitle').textContent = host.data.name
   moonSummary.textContent = moonStatus(host)
@@ -706,6 +728,7 @@ function switchSystem (host: SolarBody|null, animate = false) {
   const previous = systemHost
   flight = null
   if (previous) {
+    moonGroup.clear()
     solarGroup.add(previous.mesh)
     systemHost = null
     solarGroup.scale.setScalar(1)
@@ -818,66 +841,64 @@ function updateFlight () {
   updateCameraPosition()
 }
 
+function createCatalogRow (planet: SolarBody, i: number) {
+  const { data, moons } = planet
+  const div = document.createElement('div')
+  div.className = 'planet-control'
+  const color = data.color.toString(16).padStart(6, '0')
+  div.innerHTML = `
+    <a class="planet-info" data-planet="${i}" title="Zoom in on ${data.name}" href="${solarRoutes.objects.get(planet)!.href}">
+      <span class="planet-color" style="background-color: #${color}"></span>
+      <span class="planet-name">${data.name}</span>
+    </a>
+  `
+  if (moons?.length) {
+    const link = document.createElement('a')
+    link.className = 'moon-btn'
+    link.href = solarRoutes.moons.get(planet)!.href
+    link.textContent = 'Moons'
+    link.title = data.name + ' · ' + moons.length + (moons.length === 1 ? ' known moon' : ' known moons')
+    link.setAttribute('aria-label', link.title)
+    div.appendChild(link)
+  }
+  if (data.type) {
+    const label = document.createElement('span')
+    label.className = 'object-kind'
+    label.textContent = data.parent || data.type
+    div.appendChild(label)
+  }
+  if (!data.type || data.parent) {
+    const speed = document.createElement('div')
+    speed.className = 'speed-controls'
+    speed.innerHTML = `
+      <input type="range" class="speed-slider" id="speed-${i}"
+        aria-label="${data.name} orbit speed" min="0" max="5" step="0.1" value="1">
+      <div class="speed-value" id="display-${i}">1.0x</div>
+    `
+    speed.querySelector('input')!.addEventListener('input', e => {
+      planet.speedMultiplier = (e.currentTarget as HTMLInputElement).valueAsNumber
+      speed.querySelector('.speed-value')!.textContent = planet.speedMultiplier.toFixed(1) + 'x'
+    })
+    div.appendChild(speed)
+  }
+  const icon = div.querySelector<HTMLElement>('.planet-color')!
+  if (planet === star) icon.classList.add('sun-icon')
+  else if (!data.procedural && data.name !== 'Titan') {
+    icon.style.backgroundImage = `url(${Surfaces.previewURL(data.name)})`
+    if (data.look.levels) icon.style.backgroundBlendMode = 'luminosity'
+  }
+  if (data.name === 'Titan') icon.style.backgroundImage = 'linear-gradient(#98715b, #f1b45d 50%, #d98d4b 88%, #7daccb)'
+  planet.control = div.querySelector<HTMLElement>('.planet-info')!
+  return div
+}
+
 function setupControls () {
-  const container = byId('planetControls')
   const systems = document.createElement('optgroup')
   systems.label = 'Moons by system'
+  for (const { data, moons } of solarBodies) {
+    if (moons.length) systems.appendChild(new Option(data.name + ' moons', data.name))
+  }
   bodyGroup.appendChild(systems)
-
-  const objects = [...bodies, star]
-  objects.forEach((planet, i) => {
-    const { data, moons } = planet
-    const div = document.createElement('div')
-    div.className = 'planet-control'
-    planet.row = div
-    const color = data.color.toString(16).padStart(6, '0')
-    div.innerHTML = `
-      <a class="planet-info" data-planet="${i}" title="Zoom in on ${data.name}" href="${solarRoutes.objects.get(planet)!.href}">
-        <span class="planet-color" style="background-color: #${color}"></span>
-        <span class="planet-name">${data.name}</span>
-      </a>
-    `
-    if (moons?.length) {
-      systems.appendChild(new Option(data.name + ' moons', data.name))
-      const link = document.createElement('a')
-      link.className = 'moon-btn'
-      link.href = solarRoutes.moons.get(planet)!.href
-      link.textContent = 'Moons'
-      link.title = data.name + ' · ' + moons.length + (moons.length === 1 ? ' known moon' : ' known moons')
-      link.setAttribute('aria-label', link.title)
-      div.appendChild(link)
-    }
-    if (data.type) {
-      const label = document.createElement('span')
-      label.className = 'object-kind'
-      label.textContent = data.parent || data.type
-      div.appendChild(label)
-    }
-    if (!data.type || data.parent) {
-      const speed = document.createElement('div')
-      speed.className = 'speed-controls'
-      speed.innerHTML = `
-        <input type="range" class="speed-slider" id="speed-${i}"
-          aria-label="${data.name} orbit speed" min="0" max="5" step="0.1" value="1">
-        <div class="speed-value" id="display-${i}">1.0x</div>
-      `
-      speed.querySelector('input')!.addEventListener('input', e => {
-        planet.speedMultiplier = (e.currentTarget as HTMLInputElement).valueAsNumber
-        byId(`display-${i}`).textContent = planet.speedMultiplier.toFixed(1) + 'x'
-      })
-      div.appendChild(speed)
-    }
-    if (planet === star) container.prepend(div)
-    else container.appendChild(div)
-    const icon = div.querySelector<HTMLElement>('.planet-color')!
-    if (planet === star) icon.classList.add('sun-icon')
-    else if (!data.procedural && data.name !== 'Titan') {
-      icon.style.backgroundImage = `url(${Surfaces.previewURL(data.name)})`
-      if (data.look.levels) icon.style.backgroundBlendMode = 'luminosity'
-    }
-    if (data.name === 'Titan') icon.style.backgroundImage = 'linear-gradient(#98715b, #f1b45d 50%, #d98d4b 88%, #7daccb)'
-    planet.control = div.querySelector<HTMLElement>('.planet-info')!
-  })
 
   searchBodies.addEventListener('input', browseCatalog)
   bodyGroup.addEventListener('change', () => {
@@ -1113,7 +1134,7 @@ function showBody (planet: SolarBody) {
   byId('backToSystem').textContent = systemHost ? '← Moons' : '← System'
   byId('backToSystem').title = 'Back to ' + (systemHost?.data.name || 'solar system') + ' (Esc)'
   byId('infoPanel').textContent = planet.data.info.facts
-  planet.control.setAttribute('aria-current', 'page')
+  planet.control?.setAttribute('aria-current', 'page')
   if (planet === star) {
     setFeatureFocus(false)
     Solar.enter(sun, Surfaces.base)
@@ -1221,7 +1242,7 @@ function leaveInspection () {
   if (!inspection) return
   const { planet } = inspection
   inspection = null
-  planet.control.removeAttribute('aria-current')
+  planet.control?.removeAttribute('aria-current')
   Surfaces.inspect(systemHost?.mesh)
   document.body.classList.remove('inspecting')
   byId('planetView').hidden = true
@@ -1254,7 +1275,7 @@ function zoomBy (factor: number) {
     if (reducedMotion.matches) inspection.zoom = inspection.zoomGoal
   } else {
     const start = zoomTarget ?? cameraDistance
-    selectCameraView(null)
+    if (zoomTarget === null) selectCameraView(null)
     const min = byId('orbitScale').value === 'au' ? 0.6 : 4
     const next = start / factor
     const limit = byId('orbitScale').value === 'au' ? 222 : 120
@@ -1515,12 +1536,14 @@ function resetSimulation () {
     byId(id).value = '1'
     byId(id + 'Value').textContent = '1×'
   }
-  bodies.forEach((planet, i) => {
+  bodies.forEach(planet => {
     if (planet.dense) planet.showAll = false
     if (planet.data.type && !planet.host) return
     planet.speedMultiplier = 1
-    byId(`speed-${i}`).value = '1'
-    byId(`display-${i}`).textContent = '1.0x'
+    if (planet.row) {
+      planet.row.querySelector<HTMLInputElement>('.speed-slider')!.value = '1'
+      planet.row.querySelector('.speed-value')!.textContent = '1.0x'
+    }
   })
   globalSpeedMultiplier = 1.0
   byId('globalSpeed').value = '1.0'

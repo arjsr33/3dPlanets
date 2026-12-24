@@ -31,6 +31,30 @@ const Surfaces = (() => {
     return texture
   }
 
+  // A 512 px equirectangular preview has about one texel per screen
+  // pixel at a projected radius of 512 / (2π). Keep it until the swap.
+  const previews = new WeakMap<THREE.Texture, string>()
+  function overview (file: string) {
+    const texture = map('preview/' + file)
+    previews.set(texture, file)
+    return { value: texture }
+  }
+
+  function upgrade (uniform: THREE.IUniform) {
+    const preview = uniform.value
+    const file = previews.get(preview)
+    if (!file) return
+    previews.delete(preview)
+    map(file, loaded => {
+      uniform.value = loaded
+      preview.dispose()
+    })
+  }
+
+  function refineSun (uniforms: Uniforms, radius: number) {
+    if (radius > 80) upgrade(uniforms.disk)
+  }
+
   // VTAD, NAIF and DAMIT geometry, packed as vertex count, XYZ, UV and triangle indices.
   // Positions are normalized to a bounding radius of one for safe zoom limits.
   function loadShape (mesh: Surface) {
@@ -307,8 +331,8 @@ const Surfaces = (() => {
     }
     if (earth) {
       defines.EARTH = 1
-      uniforms.clouds = { value: map('earth_clouds.webp') }
-      uniforms.night = { value: map('earth_nightmap.webp') }
+      uniforms.clouds = overview('earth_clouds.webp')
+      uniforms.night = overview('earth_nightmap.webp')
     }
     if (data.procedural) {
       defines.ROCK = 1
@@ -375,6 +399,10 @@ const Surfaces = (() => {
   function prepare (mesh: Surface, detail = false) {
     const data = mesh.userData
     const surface = mesh.material.uniforms.surface
+    if (detail && data.name === 'Earth') {
+      upgrade(mesh.material.uniforms.clouds)
+      upgrade(mesh.material.uniforms.night)
+    }
     if (detail && data.model && !models.has(mesh)) {
       models.add(mesh)
       loadShape(mesh)
@@ -384,6 +412,7 @@ const Surfaces = (() => {
 
   function refine (mesh: Surface, radius: number) {
     const data = mesh.userData
+    if (radius > 80 && data.name === 'Earth') prepare(mesh, true)
     if (data.model) {
       if (radius >= 10) prepare(mesh, true)
       return
@@ -455,7 +484,7 @@ const Surfaces = (() => {
   function createSun () {
     const sun = new THREE.Mesh(sphere, new THREE.ShaderMaterial({
       vertexShader,
-      uniforms: { disk: { value: map('sun.webp') }, seconds: { value: 0 } },
+      uniforms: { disk: overview('sun.webp'), seconds: { value: 0 } },
       fragmentShader: `
         varying vec2 coords;
         varying vec3 normalV, eyeV;
@@ -504,7 +533,7 @@ const Surfaces = (() => {
   }
 
   const previewURL = (name: string) => base + 'preview/' + name.toLowerCase() + '.webp'
-  return { create, prepare, refine, inspect, createSun, previewURL, titanView, base }
+  return { create, prepare, refine, inspect, createSun, refineSun, previewURL, titanView, base }
 })()
 
 export { Surfaces }

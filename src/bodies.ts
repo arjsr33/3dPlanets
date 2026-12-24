@@ -50,6 +50,8 @@ export interface SolarBody {
   data: BodyData
   mesh: Surface
   orbit: ReturnType<typeof Orbits.fromElements>
+  plottedOrbit?: SolarBody['orbit']
+  plottedAxis?: number
   path: THREE.LineLoop<THREE.BufferGeometry, THREE.LineBasicMaterial>
   trail: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>
   tail?: ReturnType<typeof createCometTail>
@@ -65,9 +67,9 @@ export interface SolarBody {
   speedMultiplier: number
   radius: number
   named: boolean
-  control: HTMLElement
+  control?: HTMLElement
   label: HTMLButtonElement
-  row: HTMLElement
+  row?: HTMLElement
 }
 
 export interface Inspection {

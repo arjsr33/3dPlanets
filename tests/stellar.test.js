@@ -1,8 +1,11 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const routes = require('../routes')
-const Stellar = require('../stellar')
-const data = require('../exoplanets')
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { SpaceRoutes } from '../src/routes.ts'
+import { Stellar } from '../src/stellar.js'
+import { Exoplanets } from '../src/catalogues/exoplanets.js'
+
+const routes = SpaceRoutes
+const data = Exoplanets
 const hosts = Stellar.catalogue(data)
 
 function near (actual, expected, tolerance = 1e-8) {

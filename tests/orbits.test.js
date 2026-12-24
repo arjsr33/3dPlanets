@@ -1,6 +1,8 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const Orbits = require('../orbits')
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Orbits } from '../src/orbits.ts'
+import fs from 'node:fs'
+import { Ephemeris } from '../src/ephemeris.ts'
 
 // JPL Horizons geometric vectors, planet-system barycenters 1–8, center 500@10,
 // ecliptic J2000, JD 2461394.5 TDB. Units are AU. No network call during tests.
@@ -35,9 +37,7 @@ for (const [name, [x, y, z]] of Object.entries(reference)) {
 
 // Independent epoch from JPL Horizons vectors for 1–8, 500@10, AU,
 // JD 2451545.0 TDB, reference plane ECLIPTIC, geometric (no corrections).
-const fs = require('node:fs')
-const Ephemeris = require('../ephemeris')
-const table = Ephemeris.decode(fs.readFileSync(require.resolve('../textures/de440.bin')).buffer)
+const table = Ephemeris.decode(fs.readFileSync(new URL('../textures/de440.bin', import.meta.url)).buffer)
 
 test('DE440 planet positions agree with Horizons at J2000 and in 2026', () => {
   const j2000 = [

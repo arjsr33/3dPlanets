@@ -8,7 +8,7 @@
       name="description"
       content="Explore the Solar System, zoom out to the Local Group and visit stars, binary systems, exoplanets and black holes in 3D."
     />
-    <link rel="stylesheet" href="style.css?v=17" />
+    <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="vendor/orbitron.css" />
     <link
       rel="icon"
@@ -151,6 +151,7 @@
             <option value="au">True distances</option>
           </select>
         </div>
+        <div id="qualityPicker"></div>
         <form id="dateForm" class="scale-control">
           <label for="datePicker">UTC</label>
           <input id="datePicker" type="date" min="1800-01-01" max="2050-12-31" required />
@@ -252,6 +253,7 @@
       </div>
     </div>
 
+    <button id="routeStatus" role="status" hidden></button>
     <div id="viewport">
       <div class="atlas-tools" id="solarZoom" role="group" aria-label="Zoom through space">
         <button id="solarOut" aria-label="Zoom out toward the Milky Way" title="Zoom out toward the Milky Way">−</button>
@@ -395,38 +397,6 @@
       <div class="instruction-item">⌨️ Press SPACE to pause</div>
     </div>
 
-    <script src="vendor/three-r128.min.js"></script>
-    <script src="orbits.js?v=17"></script>
-    <script src="ephemeris.js?v=17"></script>
-    <script src="satellites.js?v=17"></script>
-    <script src="appearance.js?v=17"></script>
-    <script src="catalog.js?v=17"></script>
-    <script src="debris.js?v=17"></script>
-    <script src="jupiter.js?v=17"></script>
-    <script src="surfaces.js?v=17"></script>
-    <script src="solar-motion.js?v=17"></script>
-    <script src="solar.js?v=17"></script>
-    <script src="routes.js?v=17"></script>
-    <script src="navigation.js?v=17"></script>
-    <script src="exoplanets.js?v=17"></script>
-    <script src="stellar.js?v=17"></script>
-    <script src="galaxy.js?v=17"></script>
-    <script src="extrasolar.js?v=17"></script>
-    <script src="local-group.js?v=17"></script>
-    <script src="black-holes.js?v=17"></script>
-    <script src="lensing.js?v=17"></script>
-    <script src="stellar-surveys.js?v=17"></script>
-    <script src="distant-stars.js?v=17"></script>
-    <script src="virgo-catalog.js?v=17"></script>
-    <script src="virgo.js?v=17"></script>
-    <script src="cosmic-catalog.js?v=17"></script>
-    <script src="cosmic.js?v=17"></script>
-    <script src="survey-catalog.js?v=17"></script>
-    <script src="survey.js?v=17"></script>
-    <script src="horizon.js?v=17"></script>
-    <script src="placement.js?v=17"></script>
-    <script src="beyond.js?v=17"></script>
-    <script src="spaceflight.js?v=17"></script>
-    <script src="script.js?v=17"></script>
+    <script type="module" src="/src/app.js"></script>
   </body>
 </html>

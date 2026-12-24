@@ -1,7 +1,9 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const Weather = require('../jupiter')
-const Appearance = require('../appearance')
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { JupiterWeather } from '../src/jupiter.js'
+import { Appearance } from '../src/appearance.js'
+
+const Weather = JupiterWeather
 
 const jupiter = { name: 'Jupiter', equatorial: 71492, polar: 66854, obliquity: 3.13 }
 const tau = 2 * Math.PI

@@ -1,9 +1,10 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const Catalog = require('../catalog')
-const Orbits = require('../orbits')
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { Catalog } from '../src/catalog.js'
+import { Orbits } from '../src/orbits.ts'
+import { Appearance } from '../src/appearance.js'
 
 const epoch = Date.UTC(2026, 11, 20)
 const orbitOf = name => Orbits.fromElements(Catalog.find(body => body.name === name).elements, epoch)
@@ -77,7 +78,7 @@ test('jumping dates and advancing time yield the same small-body and moon positi
 test('maps exist and packed shapes have valid indices and safe zoom bounds', () => {
   for (const body of Catalog) {
     const name = body.name.toLowerCase()
-    const dir = path.join(__dirname, '..', 'textures')
+    const dir = path.join(import.meta.dirname, '..', 'textures')
     for (const folder of body.procedural ? [] : ['', 'preview']) {
       assert.ok(fs.statSync(path.join(dir, folder, name + '.webp')).size > 0, name)
     }
@@ -98,7 +99,6 @@ test('maps exist and packed shapes have valid indices and safe zoom bounds', () 
 })
 
 test('unresolved moons have labeled illustrations independent of orbital inclination', () => {
-  const Appearance = require('../appearance')
   const unresolved = Catalog.filter(b => b.look.unknown)
   assert.ok(unresolved.length > 300)
   for (const body of unresolved) {
@@ -123,7 +123,6 @@ test('triaxial radii and measured shape models are not scaled twice', () => {
 })
 
 test('telescope colors and fitted dimensions are distinguished from mapped terrain', () => {
-  const Appearance = require('../appearance')
   const find = name => Catalog.find(b => b.name === name)
   const redToBlue = body => (body.color >> 16) / (body.color & 255)
   assert.ok(redToBlue(find('Stephano')) > redToBlue(find('Leda')))
@@ -137,11 +136,10 @@ test('telescope colors and fitted dimensions are distinguished from mapped terra
 })
 
 test('Titan has a separate Cassini infrared map and visible-light source', () => {
-  const Appearance = require('../appearance')
   const titan = Catalog.find(body => body.name === 'Titan')
   assert.match(titan.surface, /visible-light haze/)
   assert.equal(Appearance.sources(titan).length, 2)
-  const dir = path.join(__dirname, '..', 'textures')
+  const dir = path.join(import.meta.dirname, '..', 'textures')
   const infrared = fs.readFileSync(path.join(dir, 'titan-938nm.webp'))
   assert.equal(infrared.toString('ascii', 8, 12), 'WEBP')
   assert.ok(!infrared.equals(fs.readFileSync(path.join(dir, 'titan.webp'))))

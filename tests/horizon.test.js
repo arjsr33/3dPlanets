@@ -1,10 +1,13 @@
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const fs = require('node:fs')
-const routes = require('../routes')
-const sky = require('../horizon')
-const read = name => fs.readFileSync(path.join(__dirname, '..', 'textures', name))
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import fs from 'node:fs'
+import { SpaceRoutes } from '../src/routes.ts'
+import { Horizon } from '../src/horizon.js'
+
+const routes = SpaceRoutes
+const sky = Horizon
+const read = name => fs.readFileSync(path.join(import.meta.dirname, '..', 'textures', name))
 const rad = Math.PI / 180
 
 test('the outer routes share a center with separate particle and photon horizons', () => {

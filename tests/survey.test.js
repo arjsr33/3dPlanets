@@ -1,12 +1,18 @@
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const data = require('../survey-catalog')
-const routes = require('../routes')
-const sky = require('../stellar')
-const sloan = require('../survey')
-const { unit } = require('../cosmic')
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { SurveyCatalog } from '../src/catalogues/survey-catalog.js'
+import { SpaceRoutes } from '../src/routes.ts'
+import { Stellar } from '../src/stellar.js'
+import { Sloan } from '../src/survey.js'
+import { CosmicWeb } from '../src/cosmic.js'
+
+const data = SurveyCatalog
+const routes = SpaceRoutes
+const sky = Stellar
+const sloan = Sloan
+const { unit } = CosmicWeb
 
 function catalogue () {
   const map = routes.create()
@@ -55,7 +61,7 @@ test('each SDSS supercluster has a navigable local group selection with valid sk
   assert.deepEqual(previews, new Set(data.previews))
   for (const id of previews) {
     for (const suffix of ['', '-small']) {
-      const image = fs.readFileSync(path.join(__dirname, '../textures/galaxies/s' + id + suffix + '.webp'))
+      const image = fs.readFileSync(path.join(import.meta.dirname, '../textures/galaxies/s' + id + suffix + '.webp'))
       assert.equal(image.toString('ascii', 8, 12), 'WEBP')
     }
   }
@@ -64,7 +70,7 @@ test('each SDSS supercluster has a navigable local group selection with valid sk
 test('Sloan point buffer preserves filament boundaries and all galaxy coordinates', () => {
   const { world } = catalogue()
   world.route.expand()
-  const file = fs.readFileSync(path.join(__dirname, '../textures/survey.bin'))
+  const file = fs.readFileSync(path.join(import.meta.dirname, '../textures/survey.bin'))
   assert.equal(world.filaments.length, 15421)
   assert.equal(world.pointCount, 275599)
   assert.equal(file.length, 6 * (world.pointCount + 576493))

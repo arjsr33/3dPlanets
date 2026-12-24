@@ -1,12 +1,30 @@
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const Placement = require('../placement')
-const sky = require('../stellar')
-const routes = require('../routes')
-const orbit = require('../orbits')
-const catalog = require('../catalog')
-const cosmic = require('../cosmic')
-const virgo = require('../virgo')
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Placement } from '../src/placement.js'
+import { Stellar } from '../src/stellar.js'
+import { SpaceRoutes } from '../src/routes.ts'
+import { Orbits } from '../src/orbits.ts'
+import { Catalog } from '../src/catalog.js'
+import { CosmicWeb } from '../src/cosmic.js'
+import { Virgo } from '../src/virgo.js'
+import { Exoplanets } from '../src/catalogues/exoplanets.js'
+import { locateBlackHoles } from '../src/beyond.js'
+import { BlackHoles } from '../src/catalogues/black-holes.js'
+import { LocalGroup } from '../src/local-group.js'
+import { registerDistantStars } from '../src/distant-stars.js'
+import { StellarSurveys } from '../src/catalogues/stellar-surveys.js'
+import { VirgoCatalog } from '../src/catalogues/virgo-catalog.js'
+import { CosmicCatalog } from '../src/catalogues/cosmic-catalog.js'
+import { Sloan } from '../src/survey.js'
+import { SurveyCatalog } from '../src/catalogues/survey-catalog.js'
+import { Horizon } from '../src/horizon.js'
+
+const sky = Stellar
+const routes = SpaceRoutes
+const orbit = Orbits
+const catalog = Catalog
+const cosmic = CosmicWeb
+const virgo = Virgo
 
 function validate (report) {
   assert.ok(report.method && report.notes.length && report.sources.length)
@@ -39,7 +57,7 @@ test('every Solar System member has a source, a frame and a physical position in
 
 test('exoplanet reports disclose synthetic geometry for every archive planet', () => {
   validate(Placement.system())
-  for (const host of sky.catalogue(require('../exoplanets'))) {
+  for (const host of sky.catalogue(Exoplanets)) {
     validate(Placement.system(host, host))
     for (const planet of host.worlds) {
       const info = Placement.system(host, planet)
@@ -51,7 +69,7 @@ test('exoplanet reports disclose synthetic geometry for every archive planet', (
 })
 
 test('black-hole depth can be reproduced from the displayed donors and angular weights', () => {
-  const holes = require('../beyond')(require('../black-holes'), sky)
+  const holes = locateBlackHoles(BlackHoles, sky)
   let estimated = 0
   for (const b of holes) {
     const info = Placement.cosmos('record', b)
@@ -77,30 +95,30 @@ test('black-hole depth can be reproduced from the displayed donors and angular w
 
 test('nearby galaxy, survey and cosmic web positions disclose their depth models', () => {
   const map = routes.create()
-  const members = require('../local-group').members(sky)
+  const members = LocalGroup.members(sky)
   const local = map.add(map.root, 'Local Group')
   for (const g of members) g.route = map.add(local, g.name)
-  require('../distant-stars')(members, map, () => {}, require('../stellar-surveys'))
+  registerDistantStars(members, map, () => {}, StellarSurveys)
   for (const g of members.slice(1)) {
     validate(Placement.cosmos('photo', g))
     for (const star of g.stars) validate(Placement.cosmos('stellar', star))
   }
-  const atlas = virgo.build(require('../virgo-catalog'), sky, map, () => {})
+  const atlas = virgo.build(VirgoCatalog, sky, map, () => {})
   for (const g of atlas.galaxies) {
     const info = Placement.cosmos('photo', g)
     validate(info)
     assert.equal(info.method, 'Group distance')
     assert.equal(parseFloat(Object.fromEntries(info.rows)['Map distance']), Number(g.region.distance.toPrecision(7)))
   }
-  const web = cosmic.build(require('../cosmic-catalog'), sky, virgo, map, () => {})
+  const web = cosmic.build(CosmicCatalog, sky, virgo, map, () => {})
   for (const basin of web.basins) {
     validate(Placement.cosmos('web', basin))
     basin.route.expand()
     validate(Placement.cosmos('cluster', basin.groups[0]))
   }
-  const survey = require('../survey').build(require('../survey-catalog'), sky, map, () => {}, cosmic.unit)
+  const survey = Sloan.build(SurveyCatalog, sky, map, () => {}, cosmic.unit)
   survey.route.expand()
   for (const item of [survey, survey.clusters[0], survey.voids[0], survey.filaments[0]]) validate(Placement.cosmos('web', item))
-  const { globe, sky: cmb } = require('../horizon').build(map, () => {}, [0, 0, 26000])
+  const { globe, sky: cmb } = Horizon.build(map, () => {}, [0, 0, 26000])
   for (const item of [globe, cmb]) validate(Placement.cosmos('horizon', item))
 })

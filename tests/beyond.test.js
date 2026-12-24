@@ -1,17 +1,30 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const { readFileSync } = require('node:fs')
-const path = require('node:path')
-const sky = require('../stellar')
-const group = require('../local-group').members(sky)
-const locate = require('../beyond')
-const catalogue = require('../black-holes')
-const photonTable = require('../lensing')
-const routes = require('../routes')
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { Stellar } from '../src/stellar.js'
+import { LocalGroup } from '../src/local-group.js'
+import { locateBlackHoles } from '../src/beyond.js'
+import { BlackHoles } from '../src/catalogues/black-holes.js'
+import { photonTable } from '../src/lensing.js'
+import { SpaceRoutes } from '../src/routes.ts'
+import { StellarSurveys } from '../src/catalogues/stellar-surveys.js'
+import { registerDistantStars } from '../src/distant-stars.js'
+import { Virgo } from '../src/virgo.js'
+import { VirgoCatalog } from '../src/catalogues/virgo-catalog.js'
+import { CosmicWeb } from '../src/cosmic.js'
+import { CosmicCatalog } from '../src/catalogues/cosmic-catalog.js'
+
+const { readFileSync } = fs
+const sky = Stellar
+const group = LocalGroup.members(sky)
+const locate = locateBlackHoles
+const catalogue = BlackHoles
+const routes = SpaceRoutes
 const objects = locate(catalogue, sky)
 
 function asset (name) {
-  const file = readFileSync(path.join(__dirname, '..', 'textures', 'galaxies', name + '.webp'))
+  const file = readFileSync(path.join(import.meta.dirname, '..', 'textures', 'galaxies', name + '.webp'))
   assert.equal(file.toString('ascii', 8, 12), 'WEBP')
   assert.equal(file.readUInt32LE(4) + 8, file.length)
 }
@@ -97,8 +110,8 @@ test('nuclei lacking source coordinates have distinct resolved sky directions', 
   assert.ok(Math.abs(g1.lb[0] - group[1].l) < 4 && Math.abs(g1.lb[1] - group[1].b) < 4)
 })
 
-const surveys = require('../stellar-surveys')
-const register = require('../distant-stars')
+const surveys = StellarSurveys
+const register = registerDistantStars
 
 test('old Milky Way catalogue bookmarks resolve to the global black-hole routes', () => {
   const space = routes.create()
@@ -110,7 +123,7 @@ test('old Milky Way catalogue bookmarks resolve to the global black-hole routes'
 })
 
 test('every external galaxy has individual stellar and binary routes on each of its mosaics', () => {
-  const galaxies = require('../local-group').members(sky)
+  const galaxies = LocalGroup.members(sky)
   const space = routes.create()
   const local = space.add(space.root, 'Local Group')
   for (const g of galaxies) g.route = space.add(local, g.name)
@@ -139,8 +152,8 @@ test('every external galaxy has individual stellar and binary routes on each of 
   assert.equal(cb1.survey, 'cb1')
 })
 
-const virgo = require('../virgo')
-const fields = require('../virgo-catalog')
+const virgo = Virgo
+const fields = VirgoCatalog
 
 test('the supercluster connects catalogue groups and their galaxies without changing existing paths', () => {
   const map = routes.create()
@@ -191,8 +204,8 @@ test('featured galaxies include full and preview assets, and survey requests use
   }
 })
 
-const cosmic = require('../cosmic')
-const survey = require('../cosmic-catalog')
+const cosmic = CosmicWeb
+const survey = CosmicCatalog
 
 test('deep links load only the requested basin and group on a fresh map', () => {
   const map = routes.create()

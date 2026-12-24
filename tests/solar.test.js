@@ -1,8 +1,9 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const Solar = require('../solar')
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { Solar } from '../src/solar.js'
+import { SolarMotion } from '../src/solar-motion.js'
 
 test('all three solar bands have a central exposure and two different side observations', () => {
   const ids = new Set()
@@ -35,13 +36,13 @@ test('each archived solar observation has a complete WebP file', () => {
   const ids = new Set(Object.values(Solar.bands).flatMap(band => [band.main, ...band.sides]))
   Solar.times.forEach((_, frame) => ids.add(Solar.snapshot('flare', frame)))
   for (const id of ids) {
-    const file = fs.readFileSync(path.join(__dirname, '..', 'textures', 'solar', id + '.webp'))
+    const file = fs.readFileSync(path.join(import.meta.dirname, '..', 'textures', 'solar', id + '.webp'))
     assert.equal(file.toString('ascii', 8, 12), 'WEBP', id)
     assert.equal(file.readUInt32LE(4) + 8, file.length, id)
   }
 })
 
-const Motion = require('../solar-motion')
+const Motion = SolarMotion
 
 test('the equator turns in 25 days while both poles take 36', () => {
   const angle = 2 * Math.PI

@@ -1,8 +1,8 @@
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const SpaceRoutes = require('../routes')
-const Catalog = require('../catalog')
-const Solar = require('../solar')
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { SpaceRoutes } from '../src/routes.ts'
+import { Catalog } from '../src/catalog.js'
+import { Solar } from '../src/solar.js'
 
 const planets = ['Mercury', 'Venus', 'Earth', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune']
 const bodies = [Solar.data, ...planets.map(name => ({ name })), ...Catalog].map(data => ({ data }))

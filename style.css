@@ -24,12 +24,14 @@ body {
 }
 
 #planetLabels {
+  contain: layout style paint;
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
 #planetLabels button {
+  will-change: transform;
   position: absolute;
   top: 0;
   left: 0;
@@ -48,13 +50,16 @@ body {
   position: absolute;
   top: 100%;
   left: 50%;
-  height: var(--leader);
+  /* A changing line length must not reflow the label or its neighbors. */
+  height: 1px;
+  transform-origin: top;
+  transform: scaleY(var(--leader, 0));
   width: 1px;
   background: currentColor;
   opacity: 0.45;
   pointer-events: none;
 }
-#planetLabels button.below::before { top: auto; bottom: 100%; }
+#planetLabels button.below::before { top: auto; bottom: 100%; transform-origin: bottom; }
 
 #planetLabels button:hover {
   color: #64c8ff;

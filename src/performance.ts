@@ -43,3 +43,37 @@ export function easeZoom (current: number, goal: number, dt: number) {
   if (Math.abs(Math.log(goal / current)) < .001) return goal
   return current * (goal / current) ** (1 - Math.exp(-Math.min(dt, .12) * 19))
 }
+
+// Accumulate optical zoom in log space. A trackpad can emit multiple
+// fractional wheel events per paint. Pick at the latest pointer position
+// once, and never carry an old frame's gesture through a route change.
+type WheelInput = Pick<WheelEvent, 'clientX' | 'clientY' | 'deltaMode' | 'deltaY' | 'ctrlKey'>
+
+export class WheelZoom {
+  private route = ''
+  private steps = 0
+  private clientX = 0
+  private clientY = 0
+
+  push (event: WheelInput, route: string) {
+    if (route !== this.route) this.clear()
+    this.route = route
+    this.clientX = event.clientX
+    this.clientY = event.clientY
+    this.steps += wheelStep(event)
+  }
+
+  sample (route: string) {
+    const steps = this.steps
+    this.clear()
+    if (route !== this.route || !steps) return
+    return {
+      point: { clientX: this.clientX, clientY: this.clientY },
+      factor: 1.13 ** Math.min(32, Math.max(-32, steps))
+    }
+  }
+
+  clear () {
+    this.steps = 0
+  }
+}

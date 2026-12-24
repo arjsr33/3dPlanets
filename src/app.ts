@@ -1,3 +1,4 @@
+import { SolarLabels } from './solar-labels.ts'
 import { Pinch } from './pinch.ts'
 import type { Specification, Inspection, SolarBody } from './bodies.ts'
 import type { AtlasNode, Pointer } from './atlas.ts'
@@ -19,7 +20,7 @@ import { Ephemeris } from './ephemeris.ts'
 import { JupiterWeather } from './jupiter.ts'
 import { catalogueLoader } from './catalogue-loader.ts'
 import { createPositionCache } from './position-cache.ts'
-import { FrameBudget, pixelRatio, wheelStep, easeZoom } from './performance.ts'
+import { FrameBudget, pixelRatio, WheelZoom, easeZoom } from './performance.ts'
 import { renderQuality } from './ui.tsx'
 
 type Target = THREE.Object3D | AtlasNode
@@ -64,6 +65,10 @@ let cameraDistance = 56
 let cameraAnimation: number | null = null
 const trailLength = 200
 const planetLabels = byId('planetLabels')
+const labels = new SolarLabels()
+const projected = new THREE.Vector3()
+const viewportSize = new THREE.Vector2()
+let captionHeight = 0
 let frameCount = 0
 let lastFpsTime = 0
 let currentFps = 60
@@ -255,8 +260,9 @@ function init () {
   animate()
 }
 
+const cameraCenter = new THREE.Vector3()
 function updateCameraPosition () {
-  const center = new THREE.Vector3()
+  const center = cameraCenter.set(0, 0, 0)
   let distance = cameraDistance
   let fov = 75
   let offsetY = 0
@@ -274,10 +280,10 @@ function updateCameraPosition () {
   }
   if (inspection) {
     const { planet, progress, zoom } = inspection
-    const { clientWidth, clientHeight } = renderer.domElement
+    const { x: clientWidth, y: clientHeight } = viewportSize
     const hidden = document.body.classList.contains('controls-hidden')
     const top = hidden ? 0 : 64
-    const bottom = hidden ? 0 : byId('planetView').offsetHeight + 28
+    const bottom = hidden ? 0 : captionHeight + 28
     const minorAxis = Math.min(clientHeight, clientWidth)
     const fraction = THREE.MathUtils.clamp((clientHeight - top - bottom) / minorAxis, 0.32, 0.75)
     // Frame the globe in the space between the screen buttons and the caption.
@@ -472,6 +478,7 @@ function setOrbitScale () {
 }
 
 const tailAxis = new THREE.Vector3(0, -1, 0)
+const tailDirection = new THREE.Vector3()
 function loadPositions () {
   if (ephemeris) return
   let loaded = false
@@ -494,7 +501,9 @@ function loadPositions () {
 
 function orbitPosition (body: SolarBody, axis: number) {
   const xyz = Ephemeris.sample(ephemeris, body, epoch)
-  return xyz ? xyz.map(n => n * axis / body.orbit.a) : body.orbit.position(body.days, axis)
+  if (!xyz) return body.orbit.position(body.days, axis)
+  const scale = axis / body.orbit.a
+  return [xyz[0] * scale, xyz[1] * scale, xyz[2] * scale]
 }
 
 function updatePlanetPosition (planet: SolarBody) {
@@ -505,7 +514,7 @@ function updatePlanetPosition (planet: SolarBody) {
     const au = mesh.position.length() * orbit.a / axis
     const length = Math.max(0, 3.5 - au) * planet.radius * 9
     tail.position.copy(mesh.position)
-    tail.quaternion.setFromUnitVectors(tailAxis, mesh.position.clone().normalize())
+    tail.quaternion.setFromUnitVectors(tailAxis, tailDirection.copy(mesh.position).normalize())
     tail.scale.set(length * 0.26, length, length * 0.26)
     tail.visible = mesh.visible && !inspection && length > 0
   }
@@ -558,9 +567,9 @@ function updateVisibility () {
 function positionPlanetLabels () {
   if (flight) return
   const labelsVisible = !planetLabels.hidden && !inspection
-  const { clientWidth: width, clientHeight: height } = renderer.domElement
+  const { x: width, y: height } = viewportSize
   const focalLength = height * camera.projectionMatrix.elements[5] / 2
-  const point = new THREE.Vector3()
+  const point = projected
   if (inspection) {
     if (inspection.planet !== star) {
       const body = inspection.planet
@@ -570,14 +579,11 @@ function positionPlanetLabels () {
   }
   const sunRadius = sun.scale.x * focalLength / cameraDistance
   if (!systemHost) Surfaces.refineSun(sun.material.uniforms, sunRadius * renderer.getPixelRatio())
-  const occupied = systemHost ? [] : [{ x: width / 2, y: height / 2, w: sunRadius, h: sunRadius }]
+  labels.begin()
+  if (labelsVisible && !systemHost) labels.add(star.label, width / 2, height / 2, sunRadius)
   if (systemHost && !document.body.classList.contains('controls-hidden')) {
-    occupied.push({ x: width / 2, y: height, w: width / 2, h: 92 })
-    occupied.push({ x: width, y: 0, w: 275, h: 56 })
-  }
-  const visible = []
-  if (labelsVisible && !systemHost) {
-    visible.push({ x: width / 2, y: height / 2, radius: sunRadius, label: star.label, secondary: false })
+    labels.reserve(width / 2, height, width / 2, 92)
+    labels.reserve(width, 0, 275, 56)
   }
 
   // Reserve the projected disks before placing names around them.
@@ -595,37 +601,9 @@ function positionPlanetLabels () {
 
     const x = Math.round((point.x + 1) * width / 2)
     const y = Math.round((1 - point.y) * height / 2)
-    occupied.push({ x, y, w: radius, h: radius })
-    visible.push({ x, y, radius, label, secondary: !!data.simplified && activeBodies.length > 12 })
+    labels.add(label, x, y, radius, !!data.simplified && activeBodies.length > 12)
   })
-
-  visible.sort((a, b) => Number(a.secondary) - Number(b.secondary))
-  visible.forEach(({ x, y, radius, label, secondary }) => {
-    const halfWidth = label.textContent.length * 4 + 3
-    x = Math.max(halfWidth, Math.min(width - halfWidth, x))
-    // Favor a nearby side label over a long line across neighboring disks.
-    const limit = secondary ? radius + 22 : height
-    for (let gap = Math.ceil(radius) + 10; gap < limit; gap += 16) {
-      const side = gap + halfWidth - 5
-      const slots = [[x, y - gap], [x, y + gap]]
-      if (gap < radius + 16) slots.push([x - side, y], [x + side, y])
-      for (const [column, row] of slots) {
-        if (row < 8 || row > height - 8 || column < halfWidth || column > width - halfWidth) continue
-        if (occupied.some(box =>
-          Math.abs(box.x - column) < box.w + halfWidth && Math.abs(box.y - row) < box.h + 8
-        )) continue
-
-        occupied.push({ x: column, y: row, w: halfWidth, h: 8 })
-        if (label.hidden) label.hidden = false
-        const leader = Math.max(0, Math.round(gap - radius - 10)) + 'px'
-        if (label.style.getPropertyValue('--leader') !== leader) label.style.setProperty('--leader', leader)
-        label.classList.toggle('below', row > y)
-        label.style.transform = `translate(${column}px, ${row}px) translate(-50%, -50%)`
-        return
-      }
-    }
-    if (!label.hidden) label.hidden = true
-  })
+  labels.draw(width, height)
 }
 
 function createStarField () {
@@ -1014,6 +992,9 @@ function setupEventListeners () {
 
   // The canvas also changes size when the panel is toggled.
   new ResizeObserver(resizeViewport).observe(byId('viewport'))
+  new ResizeObserver(([entry]) => {
+    captionHeight = entry.borderBoxSize?.[0]?.blockSize ?? byId('planetView').offsetHeight
+  }).observe(byId('planetView'))
 
   // Modal controls
   document.querySelector<HTMLElement>('.close')!.addEventListener('click', closePlanetModal)
@@ -1140,6 +1121,7 @@ function showBody (planet: SolarBody) {
     Solar.enter(sun, Surfaces.base)
   } else Surfaces.inspect(planet.mesh)
   updateVisibility()
+  captionHeight = byId('planetView').offsetHeight
   updateInspection(0)
 }
 
@@ -1299,19 +1281,27 @@ function zoomBy (factor: number) {
   updateCameraPosition()
 }
 
-let applyPinch: () => void
+let applyZoomInput: () => void
 function setupPointerControls () {
   const canvas = renderer.domElement
   const pointer = new THREE.Vector2()
   const raycaster = new THREE.Raycaster()
+  const hits: THREE.Intersection[] = []
   let drag: { id: number, x: number, y: number, moved: boolean } | null = null
   let pendingSelection: Target | null | undefined = null
   const pinch = new Pinch()
-  applyPinch = () => {
+  const wheel = new WheelZoom()
+  function applyPinch () {
     const step = pinch.sample(location.hash)
     if (!step) return
     if (step.first || voyage?.active) zoomAt(step.point, step.factor)
     else zoomBy(step.factor)
+  }
+
+  applyZoomInput = () => {
+    const step = wheel.sample(location.hash)
+    if (step) zoomAt(step.point, step.factor)
+    applyPinch()
   }
 
   function bodyAt (event: Pointer) {
@@ -1320,9 +1310,12 @@ function setupPointerControls () {
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
     pointer.y = 1 - ((event.clientY - rect.top) / rect.height) * 2
     raycaster.setFromCamera(pointer, camera)
-    const targets: THREE.Object3D[] = activeBodies.map(planet => planet.mesh).filter(mesh => mesh.visible)
-    if (sun.visible) targets.push(sun)
-    return raycaster.intersectObjects(targets, false)[0]?.object
+    hits.length = 0
+    for (const { mesh } of activeBodies) if (mesh.visible) mesh.raycast(raycaster, hits)
+    if (sun.visible) sun.raycast(raycaster, hits)
+    let nearest: THREE.Intersection | undefined
+    for (const hit of hits) if (!nearest || hit.distance < nearest.distance) nearest = hit
+    return nearest?.object
   }
 
   function inspectMesh (target: Target) {
@@ -1433,6 +1426,7 @@ function setupPointerControls () {
   canvas.addEventListener('lostpointercapture', cancelPointer)
   window.addEventListener('blur', () => {
     pinch.clear()
+    wheel.clear()
     pendingSelection = null
     endDrag()
   })
@@ -1441,7 +1435,7 @@ function setupPointerControls () {
   canvas.addEventListener('wheel', e => {
     e.preventDefault()
     if (!e.deltaY) return
-    zoomAt(e, 1.13 ** wheelStep(e))
+    wheel.push(e, location.hash)
   }, { passive: false })
 }
 
@@ -1773,7 +1767,7 @@ function updateOrbitTrail (planet: SolarBody) {
 }
 
 function setResolution () {
-  const { clientWidth: w, clientHeight: h } = renderer.domElement
+  const { x: w, y: h } = viewportSize
   const ratio = pixelRatio(w, h, devicePixelRatio || 1, quality, frameBudget.level)
   if (Math.abs(ratio - renderer.getPixelRatio()) < .005) return
   renderer.setPixelRatio(ratio)
@@ -1784,6 +1778,7 @@ function setResolution () {
 function resizeViewport () {
   const { clientWidth: width, clientHeight: height } = renderer.domElement
   if (!width || !height) return
+  viewportSize.set(width, height)
   hideTooltip()
   camera.aspect = width / height
   camera.zoom = Math.min(1, camera.aspect)
@@ -1799,7 +1794,7 @@ function animate () {
 
   const seconds = clock.getDelta()
   if (document.hidden) return
-  applyPinch()
+  applyZoomInput()
   if (quality === 'auto' && frameBudget.sample(seconds * 1000)) setResolution()
   if (voyage?.active) {
     voyage.draw(seconds)
@@ -1838,7 +1833,6 @@ function animate () {
   if (inspection) updateInspection(seconds)
 
   updateStats()
-  camera.updateMatrixWorld()
   positionPlanetLabels()
   renderer.render(scene, camera)
 }

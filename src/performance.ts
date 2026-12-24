@@ -34,7 +34,7 @@ export class FrameBudget {
 
 // Normalize pixel, line and page deltas. One conventional mouse detent retains
 // the old 1.13× zoom. Small trackpad movements keep fractional steps.
-export function wheelStep (event: Pick<WheelEvent, 'deltaMode' | 'deltaY' | 'ctrlKey'>) {
+export function wheelStep (event: Pick<WheelEvent, 'deltaMode' | 'deltaY'> & { ctrlKey?: boolean }) {
   const unit = event.deltaMode === 1 ? 100 / 3 : event.deltaMode === 2 ? 100 : event.ctrlKey ? 6 : 1
   return Math.max(-1.5, Math.min(1.5, -event.deltaY * unit / 100))
 }

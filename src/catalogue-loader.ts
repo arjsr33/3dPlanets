@@ -1,9 +1,16 @@
+import type { Catalogues } from './datasets.ts'
+
 const urls = import.meta.glob<string>('/.generated/*.json', { eager: true, query: '?url', import: 'default' })
 
-async function readCatalogue (file: string, field: string) {
+type Fields = Omit<Catalogues, 'sloan' | 'flows'> & {
+  CosmicCatalog: Catalogues['flows']
+  SurveyCatalog: Catalogues['sloan']
+}
+
+async function readCatalogue<K extends keyof Fields> (file: string, field: K): Promise<Fields[K]> {
   const response = await fetch(urls['/.generated/' + file + '.json'])
   if (!response.ok) throw new Error(file + ' HTTP ' + response.status)
-  const json = await response.json()
+  const json: Partial<Fields> = await response.json()
   if (!json[field]) throw new Error('Missing ' + field)
   return json[field]
 }
@@ -12,9 +19,10 @@ async function readCatalogue (file: string, field: string) {
 // Keep data identities stable for renderer closures created on the first trip out.
 export function catalogueLoader (
   home: string,
-  attach: (module: typeof import('./spaceflight.js'), catalogues: { flows: object, sloan: object }) => void
+  attach: (module: typeof import('./spaceflight.ts'), catalogues: Catalogues) => void
 ) {
-  const catalogues = { flows: {}, sloan: {} }
+  const flows: Catalogues['flows'] = { nests: [], paths: [], field: [] }
+  const sloan: Catalogues['sloan'] = { clusters: [], voids: [], filaments: [], previews: [], galaxies: 0 }
   const pending = new Map<string, Promise<void>>()
   const ready = new Set<string>()
 
@@ -32,24 +40,23 @@ export function catalogueLoader (
     if (path === home || path.startsWith(home + '/')) return
     const requests = [once('atlas', async () => {
       const [module, BlackHoles, Exoplanets, StellarSurveys, VirgoCatalog] = await Promise.all([
-        import('./spaceflight.js'),
+        import('./spaceflight.ts'),
         readCatalogue('black-holes', 'BlackHoles'),
         readCatalogue('exoplanets', 'Exoplanets'),
         readCatalogue('stellar-surveys', 'StellarSurveys'),
         readCatalogue('virgo-catalog', 'VirgoCatalog')
       ])
-      Object.assign(catalogues, { BlackHoles, Exoplanets, StellarSurveys, VirgoCatalog })
-      attach(module, catalogues)
+      attach(module, { flows, sloan, BlackHoles, Exoplanets, StellarSurveys, VirgoCatalog })
     })]
     const region = path.split('/')[1]
     if (region === 'nearby-superclusters' || region === 'cosmic-web') {
       requests.push(once('flows', async () => {
-        Object.assign(catalogues.flows, await readCatalogue('cosmic-catalog', 'CosmicCatalog'))
+        Object.assign(flows, await readCatalogue('cosmic-catalog', 'CosmicCatalog'))
       }))
     }
     if (region === 'cosmic-web') {
       requests.push(once('sloan', async () => {
-        Object.assign(catalogues.sloan, await readCatalogue('survey-catalog', 'SurveyCatalog'))
+        Object.assign(sloan, await readCatalogue('survey-catalog', 'SurveyCatalog'))
       }))
     }
     if (requests.some(Boolean)) return Promise.all(requests).then(() => {})

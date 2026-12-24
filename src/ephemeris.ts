@@ -76,7 +76,7 @@ const Ephemeris = (() => {
     return { position, start, end }
   }
 
-  function sample (table: PositionTable | undefined, body: { data: { name: string }, days: number }, epoch: number) {
+  function sample (table: PositionTable | undefined | null, body: { data: { name: string }, days: number }, epoch: number) {
     if (!table || !targets[body.data.name]) return null
     const jd = dynamicalDate(2440587.5 + epoch / 86400000 + body.days)
     return table.position(body.data.name, jd)

@@ -1,5 +1,5 @@
 export interface Body {
-  data: { name: string, type?: string, routeId?: string }
+  data: { name: string, type?: string, parent?: string, routeId?: string }
   host?: Body
 }
 export interface RouteOptions {

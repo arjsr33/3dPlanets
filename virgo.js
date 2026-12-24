@@ -153,7 +153,7 @@ function createSuperclusterMap (atlas, home, localView, field, layer) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, w, h)
     const outer = camera.outer || 0
-    const nearby = Math.max(0, outer - (camera.web || 0))
+    const nearby = Math.max(0, outer - (camera.web || 0) - (camera.survey || 0))
     const opacity = camera.fade
     ctx.globalCompositeOperation = 'source-over'
     if (nearby > 0) {
@@ -166,7 +166,7 @@ function createSuperclusterMap (atlas, home, localView, field, layer) {
         const at = xy(g)
         if (!at) continue
         const emphasis = g === hover
-        const power = g.featured ? 1 : region.basin ? Math.max(.45, Math.min(.94, (14 - g.mag) / 5)) : Math.max(.28, Math.min(.86, (21 - (g.mag || 16)) / 9))
+        const power = g.featured ? 1 : region.sloan ? Math.max(.5, (20 - g.mag) / 6) : region.basin ? Math.max(.45, Math.min(.94, (14 - g.mag) / 5)) : Math.max(.28, Math.min(.86, (21 - (g.mag || 16)) / 9))
         const detail = (region === focus ? 1 - outer : 0)
         const size = emphasis ? 45 : 3 + power * 5 + detail * 9
         light(at, size, alpha * power)

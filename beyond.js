@@ -68,6 +68,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
   const cosmos = createSuperclusterMap(atlas, group, overview, VirgoCatalog.field, layer)
   const web = CosmicWeb.build(CosmicCatalog, Stellar, Virgo, routes, open)
   const flow = createFlowMap(web, CosmicCatalog, atlas, cosmos)
+  const universe = Sloan.build(SurveyCatalog, Stellar, routes, open, CosmicWeb.unit)
+  const survey = createSurveyMap(universe, web, () => { dirty = true })
   let area = web.home
   let flows = true
   web.last = web.home
@@ -196,6 +198,16 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     if (mode === 'web') {
       area = selected
       area.route.expand?.()
+      if (area.survey) {
+        survey.prepare(area)
+        if (area.kind === 'void') survey.layers.voids = true
+        if (area.kind === 'filament') survey.layers.filaments = true
+        if (area === universe && (old?.survey || old === web)) {
+          area.last = old
+          survey.filter = old.kind || 'scl'
+        }
+      }
+      if (area === web || area.survey) survey.load()
       if (before === 'super' && area === web.home) area.last = flow.virgo
       if (old?.basin === area || (area === web && old?.index && old.web)) area.last = old
       neighborhood = old?.basin === area ? old : null
@@ -223,14 +235,16 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     markers = []
     scale.hidden = mode === 'record' || mode === 'photo' || mode === 'stellar'
     resetButton.hidden = false
-    const backName = mode === 'web' ? (area === web ? 'Laniakea' : area === web.home ? 'Virgo' : 'Superclusters') :
+    const backName = mode === 'web' && area.survey ? (area === universe ? 'Nearby' : 'Cosmic web') :
+      mode === 'web' ? (area === web ? 'Laniakea' : area === web.home ? 'Virgo' : 'Superclusters') :
       mode === 'super' ? 'Local Group' : mode === 'cluster' ? (selected.basin?.short || 'Supercluster') :
       mode === 'photo' ? (selected.region?.short || 'Local Group') :
         mode === 'record' || mode === 'stellar' ? (origin?.short || origin?.name || 'Black holes') : 'Milky Way'
     backButton.textContent = '← ' + backName
     resetButton.textContent = mode === 'group' ? 'Clouds' : mode === 'holes' ? 'Reset map' : 'Fit view'
     if (mode === 'web') {
-      webPanel()
+      if (area.survey) cosmicPanel()
+      else webPanel()
       move(area.view, animate ? 1650 : 0)
     } else if (mode === 'super' || mode === 'cluster') {
       const all = mode === 'super'
@@ -270,22 +284,137 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
         targetView(1, 0, 0)
       }
       const span = (selected.region?.distance || selected.distance) * selected.arcmin * Math.PI / 10800 * 1.35
-      move({ ...camera, center: selected.point, span, fade: 0, outer: 0, web: 0 }, animate && !returning ? 1900 : 0)
+      move({ ...camera, center: selected.point, span, fade: 0, outer: 0, web: 0, survey: 0 }, animate && !returning ? 1900 : 0)
     } else if (mode === 'holes') {
       holePanel()
       resetMap(animate)
     } else {
       recordPanel()
       fit()
-      move({ ...camera, center: selected.point || camera.center, span: 8, fade: 0, outer: 0 }, animate ? 1300 : 0)
+      move({ ...camera, center: selected.point || camera.center, span: 8, fade: 0, outer: 0, web: 0, survey: 0 }, animate ? 1300 : 0)
     }
   }
 
   function groupCredit (region) {
+    if (region?.sloan) {
+      note('DR8 group membership follows the survey catalogue. Groups are shown near the selected supercluster by distance.')
+      link(panel, 'Tempel et al. · SDSS DR8 groups ↗', 'https://arxiv.org/abs/1112.4648', 'deep-source')
+      return
+    }
     if (region) note('2MASS group ID (Nest) ' + region.nest + ' · ' + region.basin.short + ' flow basin')
     link(panel, 'Tully · 2MASS groups ↗', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/149/171', 'deep-source')
     link(panel, 'NGC and IC names adapted from OpenNGC · Mattia Verga ↗', 'https://github.com/mattiaverga/OpenNGC', 'deep-source')
     link(panel, 'Cross-identifications · CC BY-SA 4.0 ↗', 'https://creativecommons.org/licenses/by-sa/4.0/', 'deep-source')
+  }
+
+  function cosmicPanel () {
+    const whole = area === universe
+    const extent = n => ly(n * CosmicWeb.unit)
+    const count = n => n.toLocaleString('en-US')
+    const kinds = { scl: 'SDSS supercluster', filament: 'Filament spine', void: 'Cosmic void' }
+    heading(whole ? 'Sloan Digital Sky Survey' : kinds[area.kind], area.name,
+      whole ? count(SurveyCatalog.galaxies) + ' galaxies · 3D survey volume' :
+        (area.name !== area.label ? area.label + ' · ' : '') + ly(area.distance) + ' comoving distance')
+    if (!whole) link(panel, 'Zoom out to the cosmic web →', universe.route.href, 'deep-action')
+    const status = action(panel, '', () => { survey.load(); dirty = true })
+    status.id = 'surveyStatus'
+    status.hidden = true
+    status.className = 'deep-action'
+    const layers = node('div', panel, '', 'web-layers')
+    for (const key of ['galaxies', 'filaments', 'voids']) {
+      const label = node('label', layers)
+      const input = node('input', label)
+      input.type = 'checkbox'
+      input.checked = survey.layers[key]
+      input.onchange = () => { survey.layers[key] = input.checked; dirty = true }
+      node('span', label, key[0].toUpperCase() + key.slice(1))
+    }
+    const range = node('label', panel, '', 'web-depth')
+    node('span', range, 'Thin slice')
+    const slider = node('input', range)
+    slider.type = 'range'
+    slider.min = 2
+    slider.max = 100
+    slider.value = survey.thickness * 100
+    slider.setAttribute('aria-label', 'Survey slice depth')
+    slider.oninput = () => { survey.thickness = slider.valueAsNumber / 100; dirty = true }
+    node('span', range, 'Full depth')
+    if (whole) {
+      note('Zoom over a ring to explore. Drag to rotate the survey slice. Its edges mark the limits of the sample.')
+      row(panel, web, 'Laniakea and five neighboring basins', 'Home')
+      const tabs = node('div', panel, '', 'deep-actions web-tabs')
+      const sets = { scl: universe.clusters, filament: universe.byLength, void: universe.byRadius }
+      const titles = { scl: 'Superclusters', filament: 'Filaments', void: 'Voids' }
+      for (const key of Object.keys(sets)) {
+        const b = action(tabs, '', () => {
+          survey.filter = key
+          zoomFocus = null
+          area.last = sets[key][0]
+          if (key === 'void') survey.layers.voids = true
+          if (key === 'filament') survey.layers.filaments = true
+          panel.replaceChildren()
+          cosmicPanel()
+          dirty = true
+        }, key === survey.filter)
+        b.style.setProperty('--layer', Sloan.colors[key])
+        node('strong', b, count(sets[key].length))
+        node('span', b, titles[key])
+      }
+      const kind = survey.filter
+      const search = node('input', panel)
+      search.type = 'search'
+      search.id = 'regionSearch'
+      search.placeholder = kind === 'scl' ? 'Find a supercluster by name or SCl ID' : 'Find a ' + kind + ' by ID'
+      search.setAttribute('aria-label', search.placeholder)
+      const list = node('div', panel, '', 'region-list')
+      const more = action(panel, 'Show more', () => { limit += 20; refresh() })
+      more.className = 'deep-action'
+      let limit = 12
+      function refresh () {
+        const key = Stellar.searchKey(search.value)
+        const matches = sets[kind].filter(g => !key || (/^\d+$/.test(key) ? g.number === Number(key) : g.search.includes(key)))
+        list.replaceChildren()
+        more.hidden = matches.length <= limit
+        if (!matches.length) node('p', list, 'No matching ' + titles[kind].toLowerCase() + '.', 'deep-note')
+        for (const item of matches.slice(0, limit)) {
+          const desc = kind === 'void' ? extent(item.radius) + ' sphere radius' : kind === 'filament' ?
+            extent(item.length) + ' long' : (item.label === item.name ? '' : item.label + ' · ') + count(item.count) + ' galaxies'
+          row(list, item, desc, ly(item.distance))
+        }
+        hover = key ? matches[0] : null
+        if (hover) area.last = hover
+        dirty = true
+      }
+      search.oninput = () => { limit = 12; refresh() }
+      refresh()
+    } else {
+      if (area.kind === 'scl') {
+        if (area.number === 61 || area.number === 24) note('This is one of the rich superclusters that form the Sloan Great Wall.')
+        note(count(area.count) + ' catalogue galaxies' + (area.diameter ? ' · ' + extent(area.diameter) + ' diameter' : '') +
+          (area.edge ? ' · Reaches the survey boundary' : ''))
+        note('Nearby DR8 groups are selected by distance from this center. Their membership in the supercluster is uncertain.')
+        for (const g of area.groups) {
+          row(panel, g, g.count + ' galaxies', ly(g.distance))
+        }
+      } else if (area.kind === 'void') {
+        note('The violet sphere marks the largest sphere found inside this void. Its radius is ' + extent(area.radius) +
+          '. The full irregular void has the volume of a sphere with radius ' + extent(area.effective) + '.')
+        if (area.edge) note('This void is near the survey edge. Its size may be underestimated.')
+      } else {
+        note('The highlighted spine is ' + extent(area.length) + ' long. The catalogue counts ' + area.count +
+          ' galaxies within ' + extent(1) + ' of this path.')
+      }
+      note('Nearby superclusters')
+      for (const neighbor of area.neighbors) row(panel, neighbor, count(neighbor.count) + ' galaxies', ly(neighbor.distance))
+    }
+    note('Labels mark destinations at all depths. Blue threads trace galaxy concentrations. Violet circles show selected low-density regions from a shallower survey. A void can still contain galaxies.')
+    note('Positions use comoving distances with H₀ = 75 km/s/Mpc. The catalogues use slightly different cosmologies. Mly and Gly mean million and billion light-years.')
+    link(panel, 'Tempel et al. · Filament spines ↗', 'https://arxiv.org/abs/1308.2533', 'deep-source')
+    link(panel, 'Douglass et al. · VoidFinder ↗', 'https://arxiv.org/abs/2202.01226', 'deep-source')
+    link(panel, 'VAST · DR7 void catalogue ↗', 'https://zenodo.org/records/11043278', 'deep-source')
+    link(panel, 'Liivamägi et al. · Superclusters ↗', 'https://arxiv.org/abs/1012.1989', 'deep-source')
+    link(panel, 'Einasto et al. · Named regions ↗', 'https://arxiv.org/abs/1105.2124', 'deep-source')
+    link(panel, 'Tempel et al. · Galaxy groups ↗', 'https://arxiv.org/abs/1112.4648', 'deep-source')
   }
 
   function webPanel () {
@@ -296,7 +425,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     const number = n => n.toLocaleString('en-US')
     heading(whole ? 'Large-scale structure' : 'Cosmicflows-4 · Flow basin', area.name,
       number(groups.length) + ' groups · ' + number(total) + ' selectable galaxies')
-    if (!whole) link(panel, 'Zoom out to nearby superclusters →', web.route.href, 'deep-action')
+    if (whole) link(panel, 'Zoom out to the cosmic web →', universe.route.href, 'deep-action')
+    else link(panel, 'Zoom out to nearby superclusters →', web.route.href, 'deep-action')
     const toggle = node('label', panel, '', 'flow-toggle')
     const checkbox = node('input', toggle)
     checkbox.type = 'checkbox'
@@ -371,7 +501,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     const search = node('input', panel)
     search.type = 'search'
     search.id = 'regionSearch'
-    search.placeholder = all ? 'Find a group or galaxy' : 'Find a galaxy by name or PGC'
+    search.placeholder = all ? 'Find a group or galaxy' : region.sloan ? 'Find a DR8 galaxy by ID' : 'Find a galaxy by name or PGC'
     search.setAttribute('aria-label', search.placeholder)
     const count = note('')
     const list = node('div', panel, '', 'region-list')
@@ -401,6 +531,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     search.oninput = () => { limit = 24; refresh() }
     refresh()
     note(all ? 'The Local Group sits near the edge of this flattened region. Virgo Cluster is its dense center. The map includes nearby structures such as Fornax. Smaller lights trace the galaxy distribution. Mly means million light-years.' :
+      region.sloan ? 'Zoom over a galaxy or select its DR8 number to see a Sloan optical image.' :
       'Zoom over a galaxy or choose a name. Bright images are enlarged for visibility. Other members load a 2MASS infrared field on demand.')
     note('Map positions use measured sky directions and a shared distance for each group. Counts refer to this catalogue selection.')
     if ((region?.featured || atlas.galaxies).some(g => g.photos[0][4] === Virgo.legacy)) {
@@ -598,7 +729,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
       if (g.nucleus) row(panel, g.nucleus, 'Central black hole', fmt(g.nucleus.mass) + ' M☉')
       if (credit === Virgo.legacy) link(panel, credit, 'https://www.legacysurvey.org/acknowledgment/', 'deep-source')
       if (url === g.photos[photo][1]) {
-        const status = note('Loading the infrared survey field…')
+        const status = note('Loading the survey field…')
         status.id = 'fieldStatus'
       }
     }
@@ -615,10 +746,12 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     if (g.region) {
       fact(facts, 'Right ascension', g.ra.toFixed(4) + '°')
       fact(facts, 'Declination', g.dec.toFixed(4) + '°')
-      fact(facts, 'PGC number', g.pgc)
-      if (g.mag != null) fact(facts, g.region.basin ? 'K magnitude' : 'B magnitude', g.mag)
+      if (g.region.sloan) fact(facts, 'DR8 catalogue ID', g.number)
+      else fact(facts, 'PGC number', g.pgc)
+      if (g.mag != null) fact(facts, g.region.sloan ? 'r magnitude' : g.region.basin ? 'K magnitude' : 'B magnitude', g.mag)
       fact(facts, 'Map distance', ly(g.region.distance))
-      note(g.error ? 'Individual distance uncertainty ±' + g.error + '%. The map uses the group distance.' :
+      note(g.region.sloan ? 'The image uses the observed sky position. The 3D map uses the group’s comoving distance.' :
+        g.error ? 'Individual distance uncertainty ±' + g.error + '%. The map uses the group distance.' :
         'The distance shown is the group estimate. This catalogue gives no separate distance for the galaxy.')
       link(panel, 'Return to ' + g.region.name, g.region.route.href, 'deep-action')
       if (g.region.basin) groupCredit(g.region)
@@ -627,6 +760,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     const credits = node('div', panel, '', 'deep-note')
     link(credits, band + ' ↗', url)
     if (credit !== Virgo.legacy) node('p', credits, credit)
+    if (g.region?.sloan) link(credits, 'SDSS · Image credits and licence ↗', 'https://sdss.org/collaboration/image-use-policy/')
     if (credit === Virgo.legacy || credit.startsWith('ESO') || url.includes('esahubble.org')) link(credits, 'CC BY 4.0 · Resized and edge-faded', 'https://creativecommons.org/licenses/by/4.0/')
     if (g.region?.basin) link(panel, g.region.basin.name + ' →', g.region.basin.route.href, 'deep-action')
     else if (g.region) link(panel, 'Virgo Supercluster →', atlas.route.href, 'deep-action')
@@ -829,9 +963,9 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
         }
         image.onerror = () => {
           if (!status) return
-          status.textContent = 'The infrared survey did not respond. '
+          status.textContent = 'The survey did not respond. '
           action(status, 'Retry', () => {
-            status.textContent = 'Loading the infrared survey field…'
+            status.textContent = 'Loading the survey field…'
             image.src = id
           })
         }
@@ -909,6 +1043,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     const isSuper = mode === 'super'
     const isWeb = mode === 'web'
     if (camera.web > 0) flow.draw(renderer, lens, camera, flows)
+    if (camera.survey > 0) survey.draw(renderer, lens, camera)
     const inLocal = isGroup || (isSuper && !neighborhood && outer < 1)
     const { span, fade } = camera
     markers = []
@@ -951,8 +1086,10 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     if (isWeb || isSuper || isCluster || isGroup || (isPhoto && neighborhood)) {
       cosmos.draw(w, h, camera, neighborhood, hover, xy, mark, (star, at, radius) => {
         if (inFrame(at.x, at.y)) markers.push({ star, ...at, radius })
-      }, isSuper || isCluster, camera.web > 0
-        ? (ctx, pin) => flow.pins(ctx, camera, area, hover, xy, mark, pin, isWeb) : null)
+      }, isSuper || isCluster, (ctx, pin) => {
+        if (camera.survey > 0 && area.survey) survey.pins(ctx, camera, lens, depth, short, area, hover, xy, mark, pin, isWeb)
+        if (camera.web > 0 && !area.survey) flow.pins(ctx, camera, area, hover, xy, mark, pin, isWeb)
+      })
     }
     if (inLocal || isCluster || ((isSuper || isWeb) && neighborhood) || isPhoto) {
       const intro = neighborhood ? 1 - outer : smooth(span, 158000, 420000) * (1 - outer)
@@ -1038,6 +1175,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
       // the narrowing field of view while magnification changes exponentially.
       const f = from.span === to.span ? u : (span - from.span) / (to.span - from.span)
       camera = { span, basin: to.basin || from.basin, emphasis: mix(from.emphasis || 0, to.emphasis || 0, u),
+        survey: mix(from.survey || 0, to.survey || 0, u),
         web: mix(from.web || 0, to.web || 0, u), outer: mix(from.outer || 0, to.outer || 0, u),
         center: from.center.clone().lerp(to.center, f), tilt: mix(from.tilt, to.tilt, u),
         yaw: mix(from.yaw, to.yaw, u), fade: mix(from.fade, to.fade, u) }
@@ -1059,7 +1197,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
       const d = Math.hypot(marker.x - x, marker.y - y)
       // Faint members behind an enlarged galaxy image should not
       // intercept a wheel or pinch intended for that visible galaxy.
-      const rank = d + (marker.star.region && !marker.star.featured ? 30 : 0)
+      const rank = d + (marker.star.region && !marker.star.featured ? 30 : 0) +
+        (marker.star.survey && marker.radius <= 5 ? 18 : 0)
       if (d < marker.radius && rank < score) { best = marker.star; score = rank }
     }
     return best
@@ -1068,6 +1207,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
   function back () {
     if (departingHole || mode === 'leaving') return
     if (mode === 'super') return go(group)
+    if (mode === 'web' && area.survey) return go(area === universe ? web.route : universe.route)
     if (mode === 'web') return go(area === web ? web.home.route : area === web.home ? atlas.route : web.route)
     if (mode === 'cluster') return go(selected.basin?.route || atlas.route)
     if (mode === 'photo') return go(selected.region?.route || group)
@@ -1124,7 +1264,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
         if (!transition) {
           if (mode === 'super') go(web.home.route)
           else if (mode === 'cluster') go(selected.basin?.route || atlas.route)
-          else if (area !== web) go(web.route)
+          else if (area !== universe) go(area === web || area.survey ? universe.route : web.route)
         }
         return
       }
@@ -1136,6 +1276,10 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
           const distance = Math.hypot(x - marker.x, y - marker.y)
           if (distance < nearest) { nearest = distance; zoomFocus = marker.star }
         }
+      }
+      if (mode === 'web' && area.survey && area.kind && !area.groups) {
+        const span = THREE.MathUtils.clamp(target.span / factor ** 2, view.span * .08, view.span)
+        return move({ ...target, span }, 285)
       }
       const center = zoomFocus || (mode === 'web' ? area.last || area.groups[0] : wide ? lastRegion : selected.cover)
       if (factor > 1 && !event && !transition) return go(center.route)

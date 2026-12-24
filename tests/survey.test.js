@@ -1,0 +1,84 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const data = require('../survey-catalog')
+const routes = require('../routes')
+const sky = require('../stellar')
+const sloan = require('../survey')
+const { unit } = require('../cosmic')
+
+function catalogue () {
+  const map = routes.create()
+  const world = sloan.build(data, sky, map, () => {}, unit)
+  return { map, world }
+}
+
+test('Sloan features and galaxies resolve without visiting their parents first', () => {
+  const { map, world } = catalogue()
+  assert.equal(world.clusters, undefined)
+  const root = '#/cosmic-web'
+  const galaxy = map.resolve(root + '/scl-61/group-914/galaxy-21394').target
+  assert.equal(galaxy.region.basin.name, 'Sloan Great Wall')
+  assert.equal(galaxy.ra, 202.79512)
+  assert.ok(galaxy.featured)
+  assert.equal(map.resolve(root + '/scl-94').target.name, 'Corona Borealis')
+  assert.equal(map.resolve(root + '/void-0').target.number, 0)
+  assert.equal(map.resolve(root + '/filament-1').target.points, 50)
+  assert.equal(map.resolve(root + '/filament-15422'), null)
+  assert.equal(map.resolve(root + '/scl-94/group-914'), null)
+  assert.ok(world.route.children.length < 6)
+})
+
+test('each SDSS supercluster has a navigable local group selection with valid sky directions', () => {
+  const { world, map } = catalogue()
+  world.route.expand()
+  assert.equal(world.clusters.length, 982)
+  const previews = new Set()
+  for (const area of world.clusters) {
+    assert.equal(map.resolve(area.route.href).target, area)
+    area.route.expand()
+    assert.ok(area.groups.length > 0)
+    for (const group of area.groups) {
+      assert.equal(map.resolve(group.route.href).target, group)
+      group.route.expand()
+      assert.equal(group.galaxies.length, group.count)
+      for (const g of group.galaxies) {
+        assert.equal(map.resolve(g.route.href).target, g)
+        const [x, y, z] = g.position
+        assert.ok(Math.abs(Math.hypot(x, y, z - sky.centerDistance) - group.distance) < .001)
+        assert.equal(+new URL(g.photos[0][5]).searchParams.get('ra'), g.ra)
+        if (g.featured) previews.add(g.number)
+      }
+    }
+  }
+  assert.deepEqual(previews, new Set(data.previews))
+  for (const id of previews) {
+    for (const suffix of ['', '-small']) {
+      const image = fs.readFileSync(path.join(__dirname, '../textures/galaxies/s' + id + suffix + '.webp'))
+      assert.equal(image.toString('ascii', 8, 12), 'WEBP')
+    }
+  }
+})
+
+test('Sloan point buffer preserves filament boundaries and all galaxy coordinates', () => {
+  const { world } = catalogue()
+  world.route.expand()
+  const file = fs.readFileSync(path.join(__dirname, '../textures/survey.bin'))
+  assert.equal(world.filaments.length, 15421)
+  assert.equal(world.pointCount, 275599)
+  assert.equal(file.length, 6 * (world.pointCount + 576493))
+  for (const f of world.filaments) {
+    const mid = (f.offset + Math.floor(f.points / 2)) * 6
+    for (let i = 0; i < 3; ++i) {
+      const expected = file.readInt16LE(mid + 2 * i) * unit / 50 + (i === 2 ? sky.centerDistance : 0)
+      assert.ok(Math.abs(expected - f.position[i]) < .011 * unit)
+    }
+    assert.ok(f.length > 0 && f.count > 0)
+  }
+  assert.equal(world.voids.length, 1184)
+  for (const item of world.voids) {
+    assert.ok(item.radius >= 10 && item.effective > 0)
+    assert.ok(item.distance > item.radius * unit)
+  }
+})

@@ -67,7 +67,7 @@ const SpaceRoutes = (() => {
         let route = root
         for (const id of ids) {
           // Large catalogues materialize one level at a time, including on a direct visit.
-          route.expand?.()
+          route.expand?.(id)
           route = paths.get(route === root ? '#/' + id : route.href + '/' + id)
           if (!route) return null
         }

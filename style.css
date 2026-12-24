@@ -1612,3 +1612,23 @@ body.controls-hidden:not(.awake) #stellarLabels { opacity: 0; }
   border-color: var(--basin);
   background: #080f21ed;
 }
+
+.web-layers {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 14px 0;
+  flex-wrap: wrap;
+}
+.web-layers label { display: flex; gap: 6px; align-items: center; font-size: 13px; cursor: pointer; }
+.web-layers input { accent-color: #9bcaff; width: 15px; height: 15px; margin: 0; }
+.web-layers label:nth-child(2) input { accent-color: #74e8ff; }
+.web-layers label:nth-child(3) input { accent-color: #c8a3ff; }
+.deep-actions.web-tabs { flex-wrap: nowrap; }
+.deep-actions.web-tabs button { flex: 1 1 auto; font-size: 12px; padding: 8px 3px; }
+.web-tabs strong { display: block; font-size: 15px; color: var(--layer); }
+.deep-actions.web-tabs button[aria-pressed=true] { border-color: var(--layer); }
+#surveyStatus:disabled { cursor: progress; }
+
+.web-depth { display: flex; align-items: center; gap: 10px; margin: 12px 0; color: #c5d8ee; font-size: 12px; }
+.web-depth input { min-width: 48px; flex: 1; accent-color: #76d3ff; cursor: pointer; }

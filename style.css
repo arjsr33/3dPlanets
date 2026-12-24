@@ -1632,3 +1632,68 @@ body.controls-hidden:not(.awake) #stellarLabels { opacity: 0; }
 
 .web-depth { display: flex; align-items: center; gap: 10px; margin: 12px 0; color: #c5d8ee; font-size: 12px; }
 .web-depth input { min-width: 48px; flex: 1; accent-color: #76d3ff; cursor: pointer; }
+
+.sky-reading {
+  margin: 14px 0;
+  padding: 10px 6px;
+  border: 1px solid #445c7f;
+  border-radius: 9px;
+  color: #cfe9ff;
+  font: 600 13px/1.5 system-ui, sans-serif;
+  white-space: pre;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.sky-key { margin: 16px 0; color: #c4d6ee; font: 12px system-ui, sans-serif; }
+.sky-ramp {
+  height: 10px;
+  margin: 7px 0 3px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #06104a, #1766c2 24%, #7ad6f0 42%, #fff3c4 50%, #ff9626 68%, #e03510 84%, #6b0517);
+}
+.sky-ticks { display: flex; justify-content: space-between; }
+.sky-key input { width: 100%; margin: 9px 0 0; accent-color: #92ceff; }
+
+.placement {
+  margin: 10px 0 16px;
+  font: 14px/1.5 system-ui, sans-serif;
+  border: 1px solid #344764;
+  border-radius: 10px;
+  color: #c6d7eb;
+  background: #101d33;
+  overflow-wrap: anywhere;
+}
+.placement summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  padding: 10px;
+  color: #e1f0ff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.placement summary::-webkit-details-marker { display: none; }
+.placement summary span { flex: 1; text-align: right; font-size: 12px; font-weight: 500; color: #93d9ff; }
+.placement summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin: 0 4px 3px 2px;
+  border: solid #93d9ff;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.placement[open] summary::after { transform: translateY(3px) rotate(225deg); }
+.placement summary:hover, .placement[open] summary { background: #1e3451; border-radius: 9px; }
+.placement dl {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  margin: 6px 11px;
+  font-size: 13px;
+}
+.placement dt, .placement dd { padding: 6px 0; border-bottom: 1px solid #293d59; }
+.placement dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; color: #e5f2ff; }
+.placement p, #modalBody .placement p { margin: 12px 11px; }
+.placement a { display: block; margin: 0 11px; padding: 5px 0; color: #9ad8ff; text-underline-offset: 3px; }
+.placement a:last-child { margin-bottom: 8px; }

@@ -89,7 +89,7 @@ const Orbits = (() => {
       return point(anomaly, axis)
     }
 
-    return { a, e, tilt, node, period: tau / motion, point, position }
+    return { a, e, tilt, node, argument, mean, epochJD, period: tau / motion, point, position }
   }
 
   return { atDate, fromElements }

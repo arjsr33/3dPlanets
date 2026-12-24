@@ -35,7 +35,7 @@ const Sloan = (() => {
     function group (basin, [id, l, b, dist, rows]) {
       const distance = dist * unit
       const name = 'DR8 Group ' + id
-      const item = { name, short: 'Group ' + id, collection: true, basin, sloan: true, count: rows.length,
+      const item = { name, short: 'Group ' + id, collection: true, basin, l, b, sloan: true, count: rows.length,
         distance, position: sky.position(l, b, distance) }
       function expand () {
         if (item.galaxies) return
@@ -52,7 +52,7 @@ const Sloan = (() => {
       const label = { scl: 'SCl ', void: 'Void ', filament: 'Filament ' }[kind] + id
       const name = kind === 'scl' && labels[id] ? labels[id] : label
       let route
-      const target = { name, number: id, label, kind, survey: true, collection: true, web: true, ...properties,
+      const target = { name, number: id, label, kind, xyz: [x, y, z], survey: true, collection: true, web: true, ...properties,
         distance: Math.hypot(x, y, z) * unit / 100, position: point(x, y, z), color: colors[kind],
         search: sky.searchKey(name + ' ' + label),
         get route () {
@@ -204,7 +204,7 @@ function createSurveyMap (world, nearby, invalidate) {
     loading = true
     failure = false
     init()
-    fetch(Surfaces.base + 'survey.bin?v=16').then(response => {
+    fetch(Surfaces.base + 'survey.bin?v=17').then(response => {
       if (!response.ok) throw Error('Survey HTTP ' + response.status)
       return response.arrayBuffer()
     }).then(bytes => {
@@ -253,7 +253,7 @@ function createSurveyMap (world, nearby, invalidate) {
       }
       previous = key
     }
-    uniforms.opacity.value = camera.survey
+    uniforms.opacity.value = camera.survey * (1 - THREE.MathUtils.smoothstep(camera.span, 4e9, 19e9))
     uniforms.pivot.value.copy(camera.center)
     uniforms.span.value = camera.span
     const { clientWidth, clientHeight } = renderer.domElement

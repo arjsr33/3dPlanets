@@ -76,7 +76,7 @@ const Virgo = (() => {
     const route = routes.add(routes.root, 'Virgo Supercluster', { open })
     const groups = data.groups.map(([name, pgc, l, b, dist, error, rows]) => {
       const distance = dist * mpc
-      const region = { collection: true, name, pgc, distance, error, position: sky.position(l, b, distance),
+      const region = { collection: true, name, pgc, l, b, distance, error, position: sky.position(l, b, distance),
         short: name.replace(/ Group$/, '').replace('Centaurus A', 'Cen A') }
       region.route = routes.add(route, name, { open, target: region })
       region.galaxies = rows.map(row => galaxy(row, region, sky))

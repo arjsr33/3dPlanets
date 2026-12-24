@@ -26,14 +26,14 @@ const CosmicWeb = (() => {
     web.route = routes.add(routes.root, web.name, { open, target: web })
     web.basins = basins.map(([short, color, anchor, ...framing], i) => {
       const name = short + ' Supercluster'
-      const basin = { web: true, collection: true, name, short, color, framing, index: i + 1,
+      const basin = { web: true, collection: true, name, short, color, anchor, framing, index: i + 1,
         position: attractor(anchor, sky), count: data.nests[i].length }
       function expand () {
         if (basin.groups) return
         basin.groups = data.nests[i].map(([nest, title, l, b, dist, rows]) => {
           const name = title || virgo.displayName(rows[0][1], rows[0][0]) + ' Group'
           const distance = dist * unit
-          const region = { collection: true, name, short: name.replace(/ Group$/, ''), distance, basin, nest, rows,
+          const region = { collection: true, name, short: name.replace(/ Group$/, ''), distance, l, b, basin, nest, rows,
             position: sky.position(l, b, distance), count: rows.length, alias: aliases[nest],
             search: sky.searchKey(name + ' ' + (aliases[nest] || '') + ' Nest ' + nest) }
           function load () {

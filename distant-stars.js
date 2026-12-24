@@ -16,7 +16,10 @@ function registerDistantStars (members, routes, open, surveys) {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = registerDistantStars
+if (typeof module !== 'undefined') {
+  module.exports = registerDistantStars
+  module.exports.source = surveySource
+}
 
 function surveySource (star) {
   const vizier = 'https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=J/'

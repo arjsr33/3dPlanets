@@ -35,6 +35,7 @@ let lastDay
 let simulationTime = 0 // Earth days at one day per second
 const initialEpoch = Date.now()
 let epoch = initialEpoch
+let ephemeris, loadingPositions = false
 const radians = Math.PI / 180
 let inspection = null
 
@@ -157,6 +158,7 @@ const planetData = [
 
 // Initialization
 function init () {
+  Placement.render(document.getElementById('solarPlacement'), Placement.overview())
   if (!window.THREE) {
     showLoadingError('Could not load Three.js. Check your connection and reload.')
     return
@@ -415,10 +417,32 @@ function setOrbitScale () {
 }
 
 const tailAxis = new THREE.Vector3(0, -1, 0)
+async function loadPositions () {
+  if (ephemeris || loadingPositions) return
+  loadingPositions = true
+  try {
+    const response = await fetch(Surfaces.base + 'de440.bin?v=17')
+    if (!response.ok) throw new Error('DE440 HTTP ' + response.status)
+    ephemeris = Ephemeris.decode(await response.arrayBuffer())
+  } catch (error) {
+    console.warn('Using approximate orbital elements', error)
+  } finally {
+    loadingPositions = false
+  }
+  Placement.render(document.getElementById('solarPlacement'), Placement.overview(!!ephemeris))
+  // Also refresh a paused simulation. Leave body clocks and camera state intact.
+  if (ephemeris) for (const body of activeBodies) updatePlanetPosition(body)
+}
+
+function orbitPosition (body, axis) {
+  const xyz = Ephemeris.sample(ephemeris, body, epoch)
+  return xyz ? xyz.map(n => n * axis / body.orbit.a) : body.orbit.position(body.days, axis)
+}
+
 function updatePlanetPosition (planet) {
   const { mesh, orbit, days, axis, data, tail } = planet
   if (planet === systemHost) mesh.position.set(0, 0, 0)
-  else mesh.position.fromArray(orbit.position(days, axis))
+  else mesh.position.fromArray(orbitPosition(planet, axis))
   if (tail) {
     const au = mesh.position.length() * orbit.a / axis
     const length = Math.max(0, 3.5 - au) * planet.radius * 9
@@ -668,6 +692,7 @@ function returnToSystem () {
 // Resolve the complete destination before changing the scene. A direct moon
 // link needs its host and a surface link must not create an extra history step.
 function openSolarRoute (route, animate) {
+  loadPositions()
   voyage.openSolar(route, animate)
   const body = route.body
   const parent = route.host || body?.host
@@ -706,7 +731,7 @@ function updateFlight () {
   const elapsed = Math.min(1, (performance.now() - flight.start) / 900)
   const progress = easeInOutCubic(elapsed)
   flight.progress = flight.entering ? progress : flight.from * (1 - progress)
-  solarView.position.fromArray(systemHost.orbit.position(systemHost.days, solarView.axis))
+  solarView.position.fromArray(orbitPosition(systemHost, solarView.axis))
   for (const body of solarBodies) {
     if (body !== systemHost) updatePlanetPosition(body)
   }
@@ -1606,7 +1631,9 @@ function showPlanetInfo (planet) {
     link.rel = 'noopener'
     details.append(' · ', link)
   }
-  body.appendChild(details)
+  const placement = document.createElement('div')
+  Placement.render(placement, Placement.solar(planet, epoch, document.getElementById('orbitScale').value === 'compact', ephemeris))
+  body.append(placement, details)
   hideTooltip()
   modal.showModal()
   modal.scrollTop = 0

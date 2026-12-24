@@ -8,7 +8,7 @@
       name="description"
       content="Explore the Solar System, zoom out to the Local Group and visit stars, binary systems, exoplanets and black holes in 3D."
     />
-    <link rel="stylesheet" href="style.css?v=16" />
+    <link rel="stylesheet" href="style.css?v=17" />
     <link rel="stylesheet" href="vendor/orbitron.css" />
     <link
       rel="icon"
@@ -68,6 +68,7 @@
           <h1 id="atlasName"></h1>
           <p id="atlasFacts"></p>
         </header>
+        <div id="atlasPlacement"></div>
         <div id="deepPanel" hidden></div>
         <div id="galaxyList">
           <div class="catalog-links">
@@ -110,6 +111,7 @@
         <p class="subtitle">8 planets · 465 moons · 13 small worlds</p>
       </div>
 
+      <div id="solarPlacement"></div>
       <!-- Main Controls -->
       <div class="control-section">
         <div class="section-title">System Controls</div>
@@ -229,7 +231,9 @@
         </div>
       </div>
       <div class="sources">
-        Approximate orbits from JPL’s
+        Planet, Pluto and lunar markers use
+        <a href="https://ssd.jpl.nasa.gov/doc/de440_de441.html" target="_blank" rel="noopener">JPL DE440</a>
+        when available. Approximate paths use JPL’s
         <a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html" target="_blank" rel="noopener">planet tables</a>,
         <a href="https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html" target="_blank" rel="noopener">Small-Body Database</a>
         and <a href="https://ssd.jpl.nasa.gov/sats/elem/" target="_blank" rel="noopener">satellite elements</a>.
@@ -392,34 +396,37 @@
     </div>
 
     <script src="vendor/three-r128.min.js"></script>
-    <script src="orbits.js?v=16"></script>
-    <script src="satellites.js?v=16"></script>
-    <script src="appearance.js?v=16"></script>
-    <script src="catalog.js?v=16"></script>
-    <script src="debris.js?v=16"></script>
-    <script src="jupiter.js?v=16"></script>
-    <script src="surfaces.js?v=16"></script>
-    <script src="solar-motion.js?v=16"></script>
-    <script src="solar.js?v=16"></script>
-    <script src="routes.js?v=16"></script>
-    <script src="navigation.js?v=16"></script>
-    <script src="exoplanets.js?v=16"></script>
-    <script src="stellar.js?v=16"></script>
-    <script src="galaxy.js?v=16"></script>
-    <script src="extrasolar.js?v=16"></script>
-    <script src="local-group.js?v=16"></script>
-    <script src="black-holes.js?v=16"></script>
-    <script src="lensing.js?v=16"></script>
-    <script src="stellar-surveys.js?v=16"></script>
-    <script src="distant-stars.js?v=16"></script>
-    <script src="virgo-catalog.js?v=16"></script>
-    <script src="virgo.js?v=16"></script>
-    <script src="cosmic-catalog.js?v=16"></script>
-    <script src="cosmic.js?v=16"></script>
-    <script src="survey-catalog.js?v=16"></script>
-    <script src="survey.js?v=16"></script>
-    <script src="beyond.js?v=16"></script>
-    <script src="spaceflight.js?v=16"></script>
-    <script src="script.js?v=16"></script>
+    <script src="orbits.js?v=17"></script>
+    <script src="ephemeris.js?v=17"></script>
+    <script src="satellites.js?v=17"></script>
+    <script src="appearance.js?v=17"></script>
+    <script src="catalog.js?v=17"></script>
+    <script src="debris.js?v=17"></script>
+    <script src="jupiter.js?v=17"></script>
+    <script src="surfaces.js?v=17"></script>
+    <script src="solar-motion.js?v=17"></script>
+    <script src="solar.js?v=17"></script>
+    <script src="routes.js?v=17"></script>
+    <script src="navigation.js?v=17"></script>
+    <script src="exoplanets.js?v=17"></script>
+    <script src="stellar.js?v=17"></script>
+    <script src="galaxy.js?v=17"></script>
+    <script src="extrasolar.js?v=17"></script>
+    <script src="local-group.js?v=17"></script>
+    <script src="black-holes.js?v=17"></script>
+    <script src="lensing.js?v=17"></script>
+    <script src="stellar-surveys.js?v=17"></script>
+    <script src="distant-stars.js?v=17"></script>
+    <script src="virgo-catalog.js?v=17"></script>
+    <script src="virgo.js?v=17"></script>
+    <script src="cosmic-catalog.js?v=17"></script>
+    <script src="cosmic.js?v=17"></script>
+    <script src="survey-catalog.js?v=17"></script>
+    <script src="survey.js?v=17"></script>
+    <script src="horizon.js?v=17"></script>
+    <script src="placement.js?v=17"></script>
+    <script src="beyond.js?v=17"></script>
+    <script src="spaceflight.js?v=17"></script>
+    <script src="script.js?v=17"></script>
   </body>
 </html>

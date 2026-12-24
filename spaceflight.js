@@ -207,6 +207,7 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
     el('nearby').hidden = !!destination
     range.hidden = !!destination
     el('atlasBack').textContent = !destination ? 'Full galaxy' : selected ? '← System' : '← Milky Way'
+    Placement.render(el('atlasPlacement'), Placement.system(destination, selected))
     if (destination) showSystem(destination)
     else {
       el('atlasType').textContent = 'Barred spiral galaxy'
@@ -315,6 +316,7 @@ function createSpaceflight (routes, galaxy, solarRoute, sky) {
   }
 
   function activate (item) {
+    if (item?.centerSky) return item.centerSky()
     if (item?.component !== undefined) return beyond.track(item.component)
     if (item) go(item === destination ? item.star : item.route)
   }

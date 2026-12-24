@@ -36,6 +36,11 @@ const Stellar = (() => {
     }
   }
 
+  // Synthetic coplanar layout. The archive does not constrain all orbital angles.
+  function layout (index) {
+    return { tilt: 0, node: 0, argument: index * 137.508, mean: index * 73 }
+  }
+
   function searchKey (text) {
     return text.toLowerCase().replace(/[^a-z0-9]/g, '')
   }
@@ -53,7 +58,7 @@ const Stellar = (() => {
         return world
       })
       return {
-        id, name, distance, temp, count, color: color(temp), worlds,
+        id, name, l, b, pc, mass, distance, temp, count, color: color(temp), worlds,
         position: position(l, b, distance),
         search: [searchKey(name), searchKey(id)].join(' ')
       }
@@ -73,7 +78,7 @@ const Stellar = (() => {
     }
   }
 
-  return { position, centerDistance, catalogue, register, color, searchKey }
+  return { position, centerDistance, parsec, layout, catalogue, register, color, searchKey }
 })()
 
 if (typeof module !== 'undefined') module.exports = Stellar

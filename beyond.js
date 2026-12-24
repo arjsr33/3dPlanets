@@ -16,6 +16,7 @@ function locateBlackHoles (records, sky) {
         const total = neighbors.reduce((s, n) => s + n.weight, 0)
         obj.pc = Math.round(neighbors.reduce((s, n) => s + n.d.pc * n.weight, 0) / total)
         obj.neighbors = neighbors.map(({ d }) => d.name)
+        obj.contributors = neighbors.map(({ d, angle, weight }) => ({ name: d.name, pc: d.pc, angle, fraction: weight / total }))
         const sample = neighbors.map(n => n.d.pc)
         obj.spread = [Math.min(...sample), Math.max(...sample)]
       }
@@ -90,6 +91,10 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
   const fmt = n => n.toLocaleString('en-US', { maximumSignificantDigits: 3 })
   const ly = n => n >= 1e9 ? fmt(n / 1e9) + ' Gly' : n >= 1e6 ? fmt(n / 1e6) + ' Mly' : fmt(n) + ' ly'
   let mode, selected, origin, map, transition, hover, markers = [], dirty = false
+  const { globe, sky: microwave } = Horizon.build(routes, open, new THREE.Vector3(0, 0, Stellar.centerDistance))
+  const horizon = createHorizon(globe, microwave, { name: 'Cosmic web', route: universe.route,
+    collection: true, color: '#98e7ff' }, () => { dirty = true })
+  let lastSurveyView, lastGlobeView
   let camera = { ...local }
   let zoom, panX, panY, photo, photoNode, imageWidth, imageHeight
   let estimates = true
@@ -194,7 +199,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     if (!before) camera = { ...local, ...map.angles }
     selected = route.target
     mode = route === group ? 'group' : route === directory ? 'holes' : route === atlas.route ? 'super' :
-      selected.web ? 'web' : selected.collection ? 'cluster' : selected.member ? 'photo' : selected.stellar ? 'stellar' : 'record'
+      selected.horizon ? 'horizon' : selected.web ? 'web' : selected.collection ? 'cluster' : selected.member ? 'photo' : selected.stellar ? 'stellar' : 'record'
     if (mode === 'web') {
       area = selected
       area.route.expand?.()
@@ -208,6 +213,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
         }
       }
       if (area === web || area.survey) survey.load()
+      if (area === universe) horizon.load()
       if (before === 'super' && area === web.home) area.last = flow.virgo
       if (old?.basin === area || (area === web && old?.index && old.web)) area.last = old
       neighborhood = old?.basin === area ? old : null
@@ -233,19 +239,29 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     graphics.clear()
     hover = region = null
     markers = []
-    scale.hidden = mode === 'record' || mode === 'photo' || mode === 'stellar'
+    Placement.render(byId('atlasPlacement'), Placement.cosmos(mode, selected))
+    scale.hidden = selected === microwave || mode === 'record' || mode === 'photo' || mode === 'stellar'
     resetButton.hidden = false
-    const backName = mode === 'web' && area.survey ? (area === universe ? 'Nearby' : 'Cosmic web') :
+    const backName = mode === 'horizon' ? (selected === globe ? 'Cosmic web' : 'Universe') :
+      mode === 'web' && area.survey ? (area === universe ? 'Nearby' : 'Cosmic web') :
       mode === 'web' ? (area === web ? 'Laniakea' : area === web.home ? 'Virgo' : 'Superclusters') :
       mode === 'super' ? 'Local Group' : mode === 'cluster' ? (selected.basin?.short || 'Supercluster') :
       mode === 'photo' ? (selected.region?.short || 'Local Group') :
         mode === 'record' || mode === 'stellar' ? (origin?.short || origin?.name || 'Black holes') : 'Milky Way'
     backButton.textContent = '← ' + backName
     resetButton.textContent = mode === 'group' ? 'Clouds' : mode === 'holes' ? 'Reset map' : 'Fit view'
-    if (mode === 'web') {
+    if (mode === 'horizon') {
+      if (old === universe) lastSurveyView = { ...universe.view, tilt: camera.tilt, yaw: camera.yaw }
+      if (old === globe) lastGlobeView = { ...globe.view, tilt: camera.tilt, yaw: camera.yaw }
+      horizon.load(selected === globe)
+      horizonPanel()
+      const view = selected === globe && old === microwave && lastGlobeView ? lastGlobeView : selected.view
+      move(view, animate ? (old?.horizon ? 850 : 2050) : 0)
+    } else if (mode === 'web') {
       if (area.survey) cosmicPanel()
       else webPanel()
-      move(area.view, animate ? 1650 : 0)
+      const returning = old?.horizon && area === universe && lastSurveyView
+      move(returning || area.view, animate ? (old?.horizon ? 2050 : 1650) : 0)
     } else if (mode === 'super' || mode === 'cluster') {
       const all = mode === 'super'
       regionPanel(all ? null : selected)
@@ -307,6 +323,93 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     link(panel, 'Cross-identifications · CC BY-SA 4.0 ↗', 'https://creativecommons.org/licenses/by-sa/4.0/', 'deep-source')
   }
 
+  function horizonPanel () {
+    const isSky = selected === microwave
+    const settings = horizon.options
+    const deg = Math.PI / 180
+    heading(isSky ? 'Planck 2018 · Full sky' : 'Cosmic horizon', selected.name, isSky
+      ? 'Temperature variations around 2.7255 K'
+      : '92.4 billion light-years across today')
+    const status = action(panel, '', () => { horizon.load(!isSky); dirty = true })
+    status.id = 'horizonStatus'
+    status.hidden = true
+    status.className = 'deep-action'
+    if (isSky) {
+      node('div', panel, 'Reading sky…', 'sky-reading').id = 'skyReading'
+      note('Tap the map to center a direction. Drag to look around. Scroll or pinch to zoom. The circle samples Galactic longitude, latitude and temperature difference.')
+      const tools = node('div', panel, '', 'deep-actions')
+      action(tools, 'Cold Spot', () => move({ ...microwave.view, yaw: 209 * deg, tilt: 147 * deg, skyZoom: 6 }, 1100))
+      action(tools, 'Whole sky', () => move(microwave.view, 800))
+    } else {
+      const facts = node('dl', panel, '', 'deep-facts')
+      fact(facts, 'Age of the universe', '13.8 billion years')
+      fact(facts, 'Particle horizon', ly(Horizon.radius))
+      fact(facts, 'Last scattering', ly(Horizon.surface))
+      link(panel, 'Explore the microwave sky →', microwave.route.href, 'deep-action')
+      note('Drag to rotate. Zoom into the center to return to the cosmic web. The thin blue outline marks the limit of what could have reached us since the Big Bang.')
+    }
+    const controls = node('div', panel, '', 'web-layers')
+    function toggle (key, label) {
+      const holder = node('label', controls)
+      const input = node('input', holder)
+      input.type = 'checkbox'
+      input.checked = settings[key]
+      input.onchange = () => {
+        settings[key] = input.checked
+        if (key === 'cutaway') controls.querySelector('[data-layer="points"]').disabled = !input.checked
+        dirty = true
+      }
+      input.dataset.layer = key
+      node('span', holder, label)
+      return input
+    }
+    if (!isSky) {
+      toggle('cutaway', 'Cutaway')
+      toggle('points', 'Quasars').disabled = !settings.cutaway
+    }
+    toggle('grid', '30° grid')
+    const key = node('div', panel, '', 'sky-key')
+    node('span', key, 'CMB temperature difference')
+    node('div', key, '', 'sky-ramp')
+    const ticks = node('div', key, '', 'sky-ticks')
+    const cold = node('span', ticks)
+    node('span', ticks, '0')
+    const hot = node('span', ticks)
+    const update = () => {
+      cold.textContent = '−' + settings.range + ' µK'
+      hot.textContent = '+' + settings.range + ' µK'
+      dirty = true
+    }
+    if (isSky) {
+      const scale = node('input', key)
+      scale.type = 'range'
+      scale.min = 75
+      scale.max = 375
+      scale.step = 25
+      scale.value = settings.range
+      scale.setAttribute('aria-label', 'Temperature color scale in microkelvin')
+      scale.oninput = () => { settings.range = scale.valueAsNumber; update() }
+    }
+    update()
+    if (isSky) link(panel, 'Return to the observable universe →', globe.route.href, 'deep-action')
+    link(panel, 'Zoom into the cosmic web →', universe.route.href, 'deep-action')
+    if (isSky) {
+      note('The full sky uses an equal-area Mollweide projection. The Cold Spot is an unusually cool region near ℓ 209°, b −57°. The reading samples the center. The regional average differs.')
+      note('The map shows an estimate of the microwave background after foreground removal. Residual emission, especially near the Galactic plane, can affect readings. Readings interpolate samples stored in 3 µK steps and clipped near ±380 µK.')
+      link(panel, 'The CMB Cold Spot ↗', 'https://academic.oup.com/mnras/article/390/3/913/1063443', 'deep-source')
+    } else {
+      note('This cutaway centers on our location. It shows our observable region, which may be only part of the universe. Distances are present-day comoving estimates. One Gly is a billion light-years.')
+      note('The dots trace a sample of 125,000 quasars from Sloan DR16. Gaps reflect survey coverage. The inner Sloan map uses a different distance calibration.')
+      link(panel, 'Sloan Digital Sky Survey · DR16Q ↗', 'https://www.sdss4.org/dr17/algorithms/qso_catalog', 'deep-source')
+    }
+    note('The microwave background is light that last scattered about 380,000 years after the Big Bang. False colors reveal tiny variations. One microkelvin is a millionth of a kelvin.')
+    link(panel, 'ESA and the Planck Collaboration · SMICA ↗', 'https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/matrix_cmb.html', 'deep-source')
+    link(panel, 'Sky data via CDS · CNRS/Unistra ↗', 'https://alasky.cds.unistra.fr/PLANCK/R3/CMB-smica-R3/properties', 'deep-source')
+    link(panel, 'Resampled temperature data · ODbL 1.0 ↗', 'https://opendatacommons.org/licenses/odbl/1-0/', 'deep-source')
+    link(panel, 'Download temperature samples ↗', Surfaces.base + 'planck-smica.bin?v=17', 'deep-source')
+    link(panel, 'Astropy · Planck18 cosmology ↗', 'https://docs.astropy.org/en/stable/api/astropy.cosmology.realizations.Planck18.html', 'deep-source')
+  }
+
   function cosmicPanel () {
     const whole = area === universe
     const extent = n => ly(n * CosmicWeb.unit)
@@ -315,7 +418,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     heading(whole ? 'Sloan Digital Sky Survey' : kinds[area.kind], area.name,
       whole ? count(SurveyCatalog.galaxies) + ' galaxies · 3D survey volume' :
         (area.name !== area.label ? area.label + ' · ' : '') + ly(area.distance) + ' comoving distance')
-    if (!whole) link(panel, 'Zoom out to the cosmic web →', universe.route.href, 'deep-action')
+    if (whole) link(panel, 'Zoom out to the observable universe →', globe.route.href, 'deep-action')
+    else link(panel, 'Zoom out to the cosmic web →', universe.route.href, 'deep-action')
     const status = action(panel, '', () => { survey.load(); dirty = true })
     status.id = 'surveyStatus'
     status.hidden = true
@@ -772,12 +876,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     node('dd', parent, value)
   }
 
-  const sources = {
-    'Gaia DR4': 'https://arxiv.org/abs/2612.04279',
-    CatNoir: 'https://catnoir.iag.usp.br/',
-    XRB: 'https://github.com/LauraOlivera/x-ray-binary-catalog',
-    'van den Bosch': 'https://github.com/remco-space/Black-Hole-Mass-compilation'
-  }
+  const sources = Placement.blackHoleSources
   function category (b) {
     if (b.kind === 'Merger') return 'Mergers'
     if (b.kind === 'Candidate' || b.grade === 'C') return 'Candidates'
@@ -1042,8 +1141,10 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     const isCluster = mode === 'cluster'
     const isSuper = mode === 'super'
     const isWeb = mode === 'web'
+    const isHorizon = mode === 'horizon'
+    if (camera.horizon > 0) horizon.draw(renderer, lens, camera, depth, w, h)
     if (camera.web > 0) flow.draw(renderer, lens, camera, flows)
-    if (camera.survey > 0) survey.draw(renderer, lens, camera)
+    if (camera.survey > 0 && camera.span < 19e9) survey.draw(renderer, lens, camera)
     const inLocal = isGroup || (isSuper && !neighborhood && outer < 1)
     const { span, fade } = camera
     markers = []
@@ -1083,11 +1184,12 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
           imageWidth * zoom * (1 - fade), imageHeight * zoom * (1 - fade), 1 - fade)
       }
     }
-    if (isWeb || isSuper || isCluster || isGroup || (isPhoto && neighborhood)) {
+    if (isHorizon || isWeb || isSuper || isCluster || isGroup || (isPhoto && neighborhood)) {
       cosmos.draw(w, h, camera, neighborhood, hover, xy, mark, (star, at, radius) => {
         if (inFrame(at.x, at.y)) markers.push({ star, ...at, radius })
       }, isSuper || isCluster, (ctx, pin) => {
-        if (camera.survey > 0 && area.survey) survey.pins(ctx, camera, lens, depth, short, area, hover, xy, mark, pin, isWeb)
+        if (isHorizon && selected === globe) horizon.pins(ctx, camera, w, h, depth, mark)
+        if (camera.survey > 0 && area.survey && camera.span < 10e9) survey.pins(ctx, camera, lens, depth, short, area, hover, xy, mark, pin, isWeb)
         if (camera.web > 0 && !area.survey) flow.pins(ctx, camera, area, hover, xy, mark, pin, isWeb)
       })
     }
@@ -1145,7 +1247,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
         mark(b, at, 10, 15)
       }
     }
-    if (mode === 'group' || mode === 'holes' || isSuper || isWeb || isCluster) {
+    if (mode === 'group' || mode === 'holes' || isSuper || isWeb || isCluster || isHorizon) {
       const scaleUnit = 10 ** Math.floor(Math.log10(span * .17))
       const length = [5, 2, 1].find(k => scaleUnit * k < span * .23) * scaleUnit
       scale.firstChild.textContent = ly(length)
@@ -1175,6 +1277,9 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
       // the narrowing field of view while magnification changes exponentially.
       const f = from.span === to.span ? u : (span - from.span) / (to.span - from.span)
       camera = { span, basin: to.basin || from.basin, emphasis: mix(from.emphasis || 0, to.emphasis || 0, u),
+        horizon: mix(from.horizon || 0, to.horizon || 0, u),
+        skyMap: mix(from.skyMap || 0, to.skyMap || 0, u),
+        skyZoom: mix(from.skyZoom || 1, to.skyZoom || 1, u),
         survey: mix(from.survey || 0, to.survey || 0, u),
         web: mix(from.web || 0, to.web || 0, u), outer: mix(from.outer || 0, to.outer || 0, u),
         center: from.center.clone().lerp(to.center, f), tilt: mix(from.tilt, to.tilt, u),
@@ -1188,6 +1293,12 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
   }
 
   function pick (x, y) {
+    if (selected === microwave && camera.skyMap === 1) {
+      const { clientWidth, clientHeight } = renderer.domElement
+      const aim = Horizon.locate(camera, x, y, clientWidth, clientHeight)
+      if (aim) return { centerSky: () => move({ ...camera, ...aim }, 420) }
+      return
+    }
     if (mode === 'stellar') {
       const component = distant.pick(x, y, renderer.domElement.getBoundingClientRect())
       return component >= 0 ? { component } : null
@@ -1206,6 +1317,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
 
   function back () {
     if (departingHole || mode === 'leaving') return
+    if (mode === 'horizon') return go(selected === globe ? universe.route : globe.route)
     if (mode === 'super') return go(group)
     if (mode === 'web' && area.survey) return go(area === universe ? web.route : universe.route)
     if (mode === 'web') return go(area === web ? web.home.route : area === web.home ? atlas.route : web.route)
@@ -1220,6 +1332,30 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     const rect = renderer.domElement.getBoundingClientRect()
     const x = event ? event.clientX - rect.left : rect.width / 2
     const y = event ? event.clientY - rect.top : rect.height / 2
+    if (mode === 'horizon') {
+      if (event && transition?.ms > 500) return
+      const target = transition?.to || camera
+      if (selected === microwave) {
+        if (factor < 1 && target.skyZoom <= 1) {
+          if (!transition) back()
+          return
+        }
+        const skyZoom = THREE.MathUtils.clamp(target.skyZoom * factor, 1, 18)
+        const at = factor > 1 && event && Horizon.locate(target, x, y, rect.width, rect.height)
+        const weight = 1 - target.skyZoom / skyZoom
+        const aim = at ? { yaw: mix(target.yaw, at.yaw, weight), tilt: mix(target.tilt, at.tilt, weight) } : {}
+        return move({ ...target, ...aim, skyZoom }, 215)
+      }
+      const item = event && factor > 1 && pick(x, y)
+      if (item) return go(item.route)
+      if (factor > 1 && (!event || Math.hypot(x - rect.width / 2, y - rect.height / 2) < Math.min(rect.width, rect.height) * .22)) {
+        return go(universe.route)
+      }
+      const span = Math.min(globe.view.span, target.span / factor ** 2)
+      if (span < 24e9) return go(universe.route)
+      if (span !== target.span) return move({ ...target, span }, 260)
+      return
+    }
     if (mode === 'stellar') {
       const next = (zoomTarget?.z || zoom) * factor
       if (next < .82) return distant.following >= 0 ? track(-1) : back()
@@ -1264,7 +1400,8 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
         if (!transition) {
           if (mode === 'super') go(web.home.route)
           else if (mode === 'cluster') go(selected.basin?.route || atlas.route)
-          else if (area !== universe) go(area === web || area.survey ? universe.route : web.route)
+          else if (area === universe) go(globe.route)
+          else go(area === web || area.survey ? universe.route : web.route)
         }
         return
       }
@@ -1308,6 +1445,14 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
     dirty = true
   }
   function rotate (dx, dy) {
+    if (selected === microwave) {
+      const speed = 4 / (renderer.domElement.clientWidth * (camera.skyZoom || 1))
+      transition = null
+      camera = { ...microwave.view, skyZoom: camera.skyZoom || 1, yaw: camera.yaw + dx * speed,
+        tilt: THREE.MathUtils.clamp(camera.tilt - dy * speed, .001, Math.PI - .001) }
+      dirty = true
+      return
+    }
     if (mode === 'stellar') return distant.rotate(dx, dy)
     if (departingHole) return
     if (mode === 'photo' || mode === 'record') {
@@ -1344,7 +1489,7 @@ function createBeyond (routes, milkyWay, begin, labelSet, go, reduced, sky) {
         resetButton.textContent = 'Full group'
       }
     } else if (mode === 'super') move(cosmos.overview, 800)
-    else if (mode === 'cluster' || mode === 'web') move(selected.view, 800)
+    else if (mode === 'cluster' || mode === 'web' || mode === 'horizon') move(selected.view, 800)
     else if (mode === 'holes') resetMap(true)
     else if (mode === 'photo') resetPhoto()
     else if (mode === 'stellar') { distant.reset(); track(-1) }

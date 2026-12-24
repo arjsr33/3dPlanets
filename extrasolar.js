@@ -140,10 +140,9 @@ function createExosystem (sky) {
         mesh.add(halo)
         return { item, mesh, radius }
       }
-      const angle = index * 137.508
       const orbit = Orbits.fromElements({
         a: item.axis || 1, e: item.e || 0, period: item.period || 1,
-        tilt: 0, node: 0, argument: angle, mean: index * 73
+        ...Stellar.layout(index)
       })
       // Compress the range in AU, preserving the direction and timing of
       // Kepler motion. Separate very similar orbits a little for readability.

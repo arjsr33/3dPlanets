@@ -1,5 +1,5 @@
 import type { BodyData, Uniforms } from './bodies.ts'
-import { byId } from './dom.ts'
+import { weather, actions } from './view.ts'
 import * as THREE from 'three'
 
 // Cloud motion in a frame rotating with Jupiter's magnetic field (System III).
@@ -84,23 +84,16 @@ const JupiterWeather = (() => {
   }
 
   function setup () {
-    const pause = byId('pauseWeather')
-    const slider = byId('weatherSpeed')
-    const output = byId('weatherSpeedValue')
     function setPaused (value: boolean) {
       paused = value
-      pause.textContent = paused ? '▶ Play' : 'Ⅱ Pause'
-      pause.setAttribute('aria-label', paused ? 'Play Jupiter weather' : 'Pause Jupiter weather')
-    }
-    function setSpeed () {
-      speed = 2 ** (slider.valueAsNumber - 2)
-      output.textContent = speed + '×'
-      slider.setAttribute('aria-valuetext', speed * hoursPerSecond + ' Earth hours per second')
+      weather.update({ paused })
     }
     setPaused(matchMedia('(prefers-reduced-motion: reduce)').matches)
-    setSpeed()
-    pause.addEventListener('click', () => setPaused(!paused))
-    slider.addEventListener('input', setSpeed)
+    actions.pauseWeather = () => setPaused(!paused)
+    actions.weatherSpeed = value => {
+      speed = 2 ** (value - 2)
+      weather.update({ rate: speed, hours: speed * hoursPerSecond })
+    }
   }
 
   const shader = `

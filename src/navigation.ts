@@ -1,3 +1,4 @@
+import { actions, navigation } from './view.ts'
 import { SpaceRoutes, type Route, type Routes } from './routes.ts'
 import { renderTrail, renderDirectory } from './ui.tsx'
 
@@ -8,8 +9,6 @@ type Prepare = (hash: string) => Promise<void> | undefined
 // last request may move the camera, including history navigation during a fetch.
 export function createNavigation (routes: Routes, home: Route, prepare: Prepare) {
   const directory = el('spaceDirectory') as HTMLDialogElement
-  const notice = el('copyStatus')
-  const status = el('routeStatus')
   let current: Route | null | undefined
   let lastView: Route | undefined
   let timer: number
@@ -19,13 +18,13 @@ export function createNavigation (routes: Routes, home: Route, prepare: Prepare)
     current = route
     const info = el('planetModal') as HTMLDialogElement
     if (info.open) info.close()
-    notice.textContent = ''
+    navigation.update({ notice: '' })
     if (!route?.open) {
-      el('directoryTitle').textContent = route?.name || 'Location unavailable'
-      document.title = el('directoryTitle').textContent + ' · Space Explorer'
-      el('directoryHint').textContent = route
+      const title = route?.name || 'Location unavailable'
+      document.title = title + ' · Space Explorer'
+      navigation.update({ directory: title, hint: route
         ? 'Choose a destination to explore.'
-        : 'This address does not match a known location. Open the explorer or go back to your previous view.'
+        : 'This address does not match a known location. Open the explorer or go back to your previous view.' })
       renderTrail(el('directoryPath'), route || routes.root)
       renderDirectory(el('spaceDestinations'), route?.children || [home])
       if (!directory.open) directory.showModal()
@@ -40,31 +39,28 @@ export function createNavigation (routes: Routes, home: Route, prepare: Prepare)
       .map(part => part.name).reverse()
     document.title = names.join(' · ') + ' | Space Explorer'
     const trail = el('locationPath')
-    trail.parentElement!.hidden = route === home
+    navigation.update({ showPath: route !== home })
     renderTrail(trail, route)
     if (!returning) route.open(route, animate)
   }
 
   async function visit (hash: string, animate: boolean, push: boolean) {
     const request = ++version
-    status.hidden = true
+    navigation.update({ message: '', retry: null })
     const loading = prepare(hash)
     if (loading) {
-      status.textContent = 'Loading catalogue…'
-      status.hidden = false
-      status.onclick = null
+      navigation.update({ message: 'Loading catalogue…' })
       try {
         await loading
       } catch (error) {
         if (version !== request) return
         console.warn('Catalogue unavailable', error)
-        status.textContent = 'Catalogue unavailable · Retry'
-        status.onclick = () => visit(hash, animate, push)
+        navigation.update({ message: 'Catalogue unavailable · Retry', retry: () => visit(hash, animate, push) })
         if (!lastView) display(home, false)
         return
       }
       if (version !== request) return
-      status.hidden = true
+      navigation.update({ message: '', retry: null })
     }
     const route = routes.resolve(hash)
     if (route && route.href !== location.hash) {
@@ -84,24 +80,20 @@ export function createNavigation (routes: Routes, home: Route, prepare: Prepare)
       if (!anchor || event.defaultPrevented || event.button !== 0 ||
           event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       event.preventDefault()
-      if (anchor.hash !== current?.href || !status.hidden) visit(anchor.hash, true, true)
+      if (anchor.hash !== current?.href || navigation.read().message) visit(anchor.hash, true, true)
     })
-    el('closeDirectory').addEventListener('click', () => go(lastView || home, false))
-    directory.addEventListener('cancel', event => {
-      event.preventDefault()
-      go(lastView || home, false)
-    })
-    el('copyLocation').addEventListener('click', async () => {
+    actions.closeDirectory = () => go(lastView || home, false)
+    actions.copyLocation = async () => {
       const url = location.href
       try {
         await navigator.clipboard.writeText(url)
-        notice.textContent = 'Link copied'
+        navigation.update({ notice: 'Link copied' })
         clearTimeout(timer)
-        timer = window.setTimeout(() => { notice.textContent = '' }, 1800)
+        timer = window.setTimeout(() => navigation.update({ notice: '' }), 1800)
       } catch {
         window.prompt('Copy this location', url)
       }
-    })
+    }
     return restore()
   }
 

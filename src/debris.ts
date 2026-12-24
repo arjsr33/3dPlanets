@@ -1,4 +1,4 @@
-import { byId } from './dom.ts'
+type Belts = Record<'showAsteroidBelt' | 'showKuiperBelt' | 'showTrojans', boolean>
 import * as THREE from 'three'
 
 // Representative populations. Each belt is a single GPU draw call.
@@ -12,7 +12,7 @@ function createDebris (scene: THREE.Group, pixelRatio: number) {
   const days = { value: 0 }
   const compact = { value: true }
   const jupiterAngle = { value: 0 }
-  function field (id: string, count: number, inner: number, outer: number, color: number, trojans = false) {
+  function field (id: keyof Belts, count: number, inner: number, outer: number, color: number, trojans = false) {
     const orbits = []
     const parameters = []
     const tau = 2 * Math.PI
@@ -74,7 +74,7 @@ function createDebris (scene: THREE.Group, pixelRatio: number) {
     const points = new THREE.Points(geometry, material)
     points.frustumCulled = false
     scene.add(points)
-    return { points, toggle: byId(id) as HTMLInputElement }
+    return { points, id }
   }
 
   const fields = [
@@ -86,9 +86,9 @@ function createDebris (scene: THREE.Group, pixelRatio: number) {
     resolution (ratio: number) {
       for (const { points } of fields) points.material.uniforms.pixelRatio.value = ratio
     },
-    show (visible: boolean, isCompact: boolean) {
+    show (visible: boolean, isCompact: boolean, belts: Belts) {
       compact.value = isCompact
-      for (const { points, toggle } of fields) points.visible = visible && toggle.checked
+      for (const { points, id } of fields) points.visible = visible && belts[id]
     },
     update (time: number, jupiter: THREE.Vector3) {
       days.value = time

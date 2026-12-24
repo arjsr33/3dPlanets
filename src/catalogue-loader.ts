@@ -19,7 +19,7 @@ async function readCatalogue<K extends keyof Fields> (file: string, field: K): P
 // Keep data identities stable for renderer closures created on the first trip out.
 export function catalogueLoader (
   home: string,
-  attach: (module: typeof import('./spaceflight.ts'), catalogues: Catalogues) => void
+  attach: (module: typeof import('./spaceflight.tsx'), catalogues: Catalogues) => void
 ) {
   const flows: Catalogues['flows'] = { nests: [], paths: [], field: [] }
   const sloan: Catalogues['sloan'] = { clusters: [], voids: [], filaments: [], previews: [], galaxies: 0 }
@@ -40,7 +40,7 @@ export function catalogueLoader (
     if (path === home || path.startsWith(home + '/')) return
     const requests = [once('atlas', async () => {
       const [module, BlackHoles, Exoplanets, StellarSurveys, VirgoCatalog] = await Promise.all([
-        import('./spaceflight.ts'),
+        import('./spaceflight.tsx'),
         readCatalogue('black-holes', 'BlackHoles'),
         readCatalogue('exoplanets', 'Exoplanets'),
         readCatalogue('stellar-surveys', 'StellarSurveys'),

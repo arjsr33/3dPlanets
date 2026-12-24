@@ -1,3 +1,7 @@
+import { actions, atlas } from './view.ts'
+import { render } from './ui.tsx'
+import { flushSync } from 'react-dom'
+import type { CSSProperties } from 'react'
 import { zoomProgress } from './pinch.ts'
 import type { AtlasNode, Label, Sky, Pointer, MapView } from './atlas.ts'
 import type { Catalogues } from './datasets.ts'
@@ -5,7 +9,7 @@ import type { Route, Routes } from './routes.ts'
 import { byId } from './dom.ts'
 import * as THREE from 'three'
 import { Stellar } from './stellar.ts'
-import { createBeyond } from './beyond.ts'
+import { createBeyond } from './beyond.tsx'
 import { createGalacticMap } from './galaxy.ts'
 import { createExosystem } from './extrasolar.ts'
 import { Placement } from './placement.ts'
@@ -130,23 +134,15 @@ export function createSpaceflight (routes: Routes, galaxy: Route, solarRoute: Ro
     enter(home, null, animate && route === solarRoute)
   }
 
-  function row (route: Route, color: number, title: string, note: string, end: string) {
-    const a = document.createElement('a')
-    a.href = route.href
-    a.className = 'atlas-row'
-    const dot = document.createElement('span')
-    dot.className = 'star-icon'
-    dot.style.color = '#' + color.toString(16).padStart(6, '0')
-    const text = document.createElement('span')
-    const name = document.createElement('b')
-    name.textContent = title
-    const detail = document.createElement('small')
-    detail.textContent = note
-    text.append(name, detail)
-    const suffix = document.createElement('span')
-    suffix.textContent = end
-    a.append(dot, text, suffix)
-    return a
+  function row (route: Route, color: number, title: string, note: string, end: string, host?: AtlasNode, current = false) {
+    const enter = () => { if (host) highlight = host }
+    const leave = () => { if (host) highlight = null }
+    return <a key={route.href} href={route.href} className="atlas-row" aria-current={current ? 'page' : undefined}
+      onMouseEnter={enter} onFocus={enter} onBlur={leave} onMouseLeave={leave}>
+      <span className="star-icon" style={{ color: '#' + color.toString(16).padStart(6, '0') }} />
+      <span><b>{title}</b><small>{note}</small></span>
+      <span>{end}</span>
+    </a>
   }
 
   let limit = 16
@@ -154,28 +150,23 @@ export function createSpaceflight (routes: Routes, galaxy: Route, solarRoute: Ro
     const query = Stellar.searchKey(search.value)
     const matches = query ? hosts.filter(host =>
       host.search.includes(query) || host.worlds.some(world => world.search.includes(query))) : ordered
-    const rows = el('starResults')
-    rows.replaceChildren()
-    el('starCount').textContent = query ? matches.length.toLocaleString() + ' matching hosts' : 'Featured & nearby'
-    el('moreStars').hidden = matches.length <= limit
-    for (const host of matches.slice(0, limit)) {
+    atlas.update({ count: query ? matches.length.toLocaleString() + ' matching hosts' : 'Featured & nearby',
+      more: matches.length > limit })
+    render('starResults', matches.slice(0, limit).map(host => {
       const planet = query && !host.search.includes(query) &&
         host.worlds.find(p => p.search.includes(query))
       const count = host.worlds.length
-      const a = row(planet ? planet.route : host.route, Number(host.color), planet ? planet.name : host.name,
-        planet ? host.name : count + (count === 1 ? ' planet' : ' planets'), distance(host))
-      a.onmouseenter = a.onfocus = () => { highlight = host }
-      a.onmouseleave = a.onblur = () => { highlight = null }
-      rows.append(a)
-    }
+      return row(planet ? planet.route : host.route, Number(host.color), planet ? planet.name : host.name,
+        planet ? host.name : count + (count === 1 ? ' planet' : ' planets'), distance(host), host)
+    }))
   }
 
   function showSystem (host: AtlasNode) {
     const star = selected === host
-    el('atlasType').textContent = selected ? star ? 'Host star' : 'Exoplanet' : 'Planetary system'
-    el('atlasName').textContent = selected?.name || host.name
-    el('atlasFacts').textContent = [selected && !star ? host.name : '', distance(host) + ' from the Sun',
-      host.temp ? number(host.temp) + ' K star' : ''].filter(Boolean).join(' · ')
+    atlas.update({ type: selected ? star ? 'Host star' : 'Exoplanet' : 'Planetary system',
+      name: selected?.name || host.name,
+      facts: [selected && !star ? host.name : '', distance(host) + ' from the Sun',
+      host.temp ? number(host.temp) + ' K star' : ''].filter(Boolean).join(' · ') })
     const facts = []
     if (selected && !star) {
       const p = selected
@@ -187,34 +178,23 @@ export function createSpaceflight (routes: Routes, galaxy: Route, solarRoute: Ro
       if (p.e !== null) facts.push('Eccentricity ' + number(p.e))
     }
     if (selected) facts.push('Illustrative appearance')
-    el('targetFacts').textContent = facts.join(' · ')
-    el('archiveLink').href = 'https://exoplanetarchive.ipac.caltech.edu/overview/' + encodeURIComponent(host.id)
-    const objects = el('exoObjects')
-    objects.replaceChildren()
-    const add = (item: AtlasNode) => {
-      const a = item === host
-        ? row(host.star, Number(host.color), host.name, 'Host star', '✦')
-        : row(item.route, 0x93c8ed, item.name, item.period ? number(item.period) + ' days' +
-          (item.estimated === 'period' ? ' · estimated' : '') : 'Period unknown',
-          item.axis ? number(item.axis) + ' AU' : '—')
-      if (selected === item) a.setAttribute('aria-current', 'page')
-      objects.append(a)
-    }
-    add(host)
-    host.worlds.forEach(add)
-    el('orbitNote').textContent = 'Artist’s impressions. Sizes and orbital spacing are compressed. Orientations and phases are illustrative.' +
+    atlas.update({ target: facts.join(' · '), archive: 'https://exoplanetarchive.ipac.caltech.edu/overview/' + encodeURIComponent(host.id) })
+    render('exoObjects', [host, ...host.worlds].map(item => item === host
+      ? row(host.star, Number(host.color), host.name, 'Host star', '✦', undefined, selected === item)
+      : row(item.route, 0x93c8ed, item.name, item.period ? number(item.period) + ' days' +
+        (item.estimated === 'period' ? ' · estimated' : '') : 'Period unknown',
+        item.axis ? number(item.axis) + ' AU' : '—', undefined, selected === item)))
+    const note = 'Artist’s impressions. Sizes and orbital spacing are compressed. Orientations and phases are illustrative.' +
       (host.count > 1 ? ' Only the selected host and its planets are shown in this multiple-star system.' : '') +
       (host.worlds.some(p => p.estimated) ? ' Missing orbital values are estimated using Kepler’s third law.' : '') +
       (host.worlds.some(p => !p.axis || !p.period) ? ' Unknown orbits are shown as stationary markers.' : '')
-    el('exoControls').hidden = !exo.rate
+    atlas.update({ note, canPlay: !!exo.rate })
     playback()
   }
 
   function playback () {
     const speed = 2 ** el('exoRate').valueAsNumber
-    el('exoSpeed').textContent = speed + '×'
-    el('exoPause').textContent = solar.paused ? 'Play' : 'Pause'
-    el('playbackRate').textContent = exo.rate ? number(exo.rate * speed) + ' Earth days per second' : ''
+    atlas.update({ rate: speed, playing: !solar.paused, playback: exo.rate ? number(exo.rate * speed) + ' Earth days per second' : '' })
     return speed
   }
 
@@ -222,55 +202,46 @@ export function createSpaceflight (routes: Routes, galaxy: Route, solarRoute: Ro
     const solar = destination === home
     document.body.classList.toggle('atlas', !solar)
     document.body.classList.toggle('arriving', solar && level > local)
-    el('solarPanel').hidden = !solar
-    el('galaxyPanel').hidden = solar
-    el('atlasHUD').hidden = solar
-    labels.hidden = solar
-    labels.replaceChildren()
+    atlas.update({ visible: !solar, deep: false, exo: !!destination, showScale: !destination, showNearby: !destination,
+      nearby: 'Nearby stars', back: !destination ? 'Full galaxy' : selected ? '← System' : '← Milky Way' })
+    labelSet([])
     el('mainPanel').scrollTop = 0
     if (solar) return
-    el('atlasCredits').hidden = false
-    el('nearby').textContent = 'Nearby stars'
-    el('galaxyList').hidden = !!destination
-    el('exoPanel').hidden = !destination
-    el('nearby').hidden = !!destination
-    range.hidden = !!destination
-    el('atlasBack').textContent = !destination ? 'Full galaxy' : selected ? '← System' : '← Milky Way'
     Placement.render(el('atlasPlacement'), Placement.system(destination, selected))
     if (destination) showSystem(destination)
     else {
-      el('atlasType').textContent = 'Barred spiral galaxy'
-      el('atlasName').textContent = 'Milky Way'
-      el('atlasFacts').textContent = hosts.length.toLocaleString() + ' mapped hosts · ' + Exoplanets.reduce((n, h) => n + h[7].length, 0).toLocaleString() + ' exoplanets'
+      atlas.update({ type: 'Barred spiral galaxy', name: 'Milky Way',
+        facts: hosts.length.toLocaleString() + ' mapped hosts · ' + Exoplanets.reduce((n, h) => n + h[7].length, 0).toLocaleString() + ' exoplanets' })
       results()
     }
   }
 
+  // Reconcile only membership changes. Camera motion writes transforms to
+  // the current refs without scheduling a React update for every point.
+  let members: AtlasNode[] = []
+  let previousSystem: AtlasNode | null | undefined
   function labelSet (entries: Label[]) {
-    while (labels.childElementCount > entries.length) labels.lastElementChild!.remove()
+    if (entries.length !== members.length || previousSystem !== destination ||
+        entries.some(({ star }, i) => star !== members[i])) {
+      members = entries.map(({ star }) => star)
+      previousSystem = destination
+      flushSync(() => render('stellarLabels', members.map((star, index) => {
+        const cls = star === home ? 'our-star' : star.collection ? 'collection' + (star === beyond.local ? ' local-group' : '') :
+          star.member ? (star.id === 'mw' ? 'member home-galaxy' : 'member') : star.stellar ? 'survey-label kind-' + star.kind :
+          star.blackHole ? 'black-hole' + (star.neighbors || star.proxy ? ' estimated' : '') : destination ? 'orbit-tag' : ''
+        const color = star.collection && (star.color || star.basin?.color)
+        return <button key={index} className={cls + (color ? ' flow-label' : '')}
+          style={color ? { '--basin': color } as CSSProperties : undefined}
+          onClick={() => go(star === destination ? star.star : star.route)}
+          title={star.distance ? distance(star) + ' from the Sun' : star.name}>
+          {star.short || star.name}
+        </button>
+      })))
+    }
     const w = renderer.domElement.clientWidth
     const placed: { left: number, top: number }[] = []
     entries.forEach(({ star, x, y, radius, left: labelX, top: labelY }, index) => {
-      let button = labels.children[index] as HTMLButtonElement & { item?: AtlasNode, inSystem?: boolean }
-      if (!button) {
-        button = document.createElement('button')
-        labels.append(button)
-      }
-      if (button.item !== star || button.inSystem !== !!destination) {
-        button.inSystem = !!destination
-        button.item = star
-        button.className = star === home ? 'our-star' : star.collection ? 'collection' + (star === beyond.local ? ' local-group' : '') : star.member ? (star.id === 'mw' ? 'member home-galaxy' : 'member') :
-          star.stellar ? 'survey-label kind-' + star.kind : star.blackHole ? 'black-hole' + (star.neighbors || star.proxy ? ' estimated' : '') : destination ? 'orbit-tag' : ''
-        const color = star.collection && (star.color || star.basin?.color)
-        if (color) {
-          button.classList.add('flow-label')
-          button.style.setProperty('--basin', color)
-        }
-        button.textContent = star.short || star.name
-        button.disabled = false
-        button.onclick = () => go(star === destination ? star.star : star.route)
-        button.title = star.distance ? distance(star) + ' from the Sun' : star.name
-      }
+      const button = labels.children[index] as HTMLButtonElement
       button.classList.toggle('highlight', star === highlight)
       const width = Math.min(w - 12, (star.short || star.name).length * 6.7 + 22)
       const left = labelX ?? Math.max(4, Math.min(w - width - 4, x - width / 2))
@@ -390,29 +361,29 @@ export function createSpaceflight (routes: Routes, galaxy: Route, solarRoute: Ro
   Stellar.register(routes, galaxy, hosts, enter)
   galaxy.open = (route, animate) => openMap(animate)
   renderer.domElement.addEventListener('webglcontextrestored', () => { map?.invalidate(); beyond.invalidate() })
-  el('homeStar').href = solarRoute.href
-  el('atlasBack').onclick = () => {
+  atlas.update({ home: solarRoute.href })
+  actions.atlasBack = () => {
     if (beyond.active) return beyond.back()
     if (destination) return back()
     focus = home
     map.reset()
     travel(full, 1300)
   }
-  el('nearby').onclick = () => {
+  actions.nearby = () => {
     if (beyond.active) return beyond.reset()
     focus = home
     map.reset()
     travel(Math.log(115), 1550)
   }
-  el('atlasIn').onclick = () => zoom(destination ? 1.35 : 1.45)
-  el('atlasOut').onclick = () => zoom(1 / (destination ? 1.35 : 1.45))
-  search.oninput = () => { limit = 16; results() }
-  el('moreStars').onclick = () => { limit += 32; results() }
-  el('exoRate').oninput = playback
-  el('exoPause').onclick = () => { togglePause(); playback() }
+  actions.atlasIn = () => zoom(destination ? 1.35 : 1.45)
+  actions.atlasOut = () => zoom(1 / (destination ? 1.35 : 1.45))
+  actions.starSearch = () => { limit = 16; results() }
+  actions.moreStars = () => { limit += 32; results() }
+  actions.exoRate = playback
+  actions.exoPause = () => { togglePause(); playback() }
   labels.addEventListener('wheel', event => {
     event.preventDefault()
-    const item = (event.target as HTMLElement & { item?: AtlasNode }).item
+    const item = members[Array.prototype.indexOf.call(labels.children, event.target)]
     if (event.deltaY < 0 && item) activate(item)
     else if (event.deltaY > 0) zoom(1 / 1.13, event)
   }, { passive: false })

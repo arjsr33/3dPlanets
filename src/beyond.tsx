@@ -1,3 +1,6 @@
+import { Fragment, useReducer, type CSSProperties, type ReactNode } from 'react'
+import { render, Slot } from './ui.tsx'
+import { atlas as atlasView, model, skyStatus } from './view.ts'
 import { zoomProgress } from './pinch.ts'
 import type { AtlasNode, Label, PlacedLabel, View, Sky, SkyModel, Pointer, Mark, XY, MapView } from './atlas.ts'
 import type { Catalogues, HoleRow } from './datasets.ts'
@@ -14,6 +17,51 @@ import { Sloan, createSurveyMap } from './survey.ts'
 import { Horizon, createHorizon } from './horizon.ts'
 import { Placement } from './placement.ts'
 import { createBlackHoleView } from './lensing.ts'
+
+type Group = ReactNode[]
+
+function content (items: Group) {
+  return items.map((item, i) => <Fragment key={i}>{item}</Fragment>)
+}
+
+function Section ({ tag: Tag, className, items }: { tag: 'dl' | 'div', className: string, items: Group }) {
+  return <Tag className={className}>{content(items)}</Tag>
+}
+
+function groupOf (parent: Group, tag: 'dl' | 'div', className: string) {
+  const items: Group = []
+  parent.push(<Section tag={tag} className={className} items={items} />)
+  return items
+}
+
+function DataStatus ({ kind, retry }: { kind: 'horizon' | 'survey', retry: () => void }) {
+  const text = skyStatus.useKey(kind)
+  return <button type="button" className="deep-action" id={kind + 'Status'} hidden={!text}
+    disabled={!text.includes('Retry')} onClick={retry}>{text}</button>
+}
+
+function Reading () {
+  return <div className="sky-reading" id="skyReading">{skyStatus.useKey('reading')}</div>
+}
+
+type Result = { list: Group, hidden: boolean, count?: string }
+type Query = (value: string, limit: number) => Result
+
+function Search ({ initial, step, placeholder, query, first }: {
+  initial: number, step: number, placeholder: string, query: Query, first: Result
+}) {
+  const [state, change] = useReducer((_: unknown, next: { text: string, limit: number, result: Result }) => next,
+    { text: '', limit: initial, result: first })
+  const update = (text: string, limit: number) => change({ text, limit, result: query(text, limit) })
+  return <>
+    <input id="regionSearch" type="search" placeholder={placeholder} aria-label={placeholder}
+      value={state.text} onChange={e => update(e.currentTarget.value, initial)} />
+    {state.result.count && <p className="deep-note">{state.result.count}</p>}
+    <div className="region-list">{content(state.result.list)}</div>
+    <button type="button" hidden={state.result.hidden} className="deep-action"
+      onClick={() => update(state.text, state.limit + step)}>Show more</button>
+  </>
+}
 
 type Marker = XY & { star: AtlasNode, radius: number }
 interface Transition { start: number, from: View, to: View, ms: number }
@@ -61,10 +109,16 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
   const records = locateBlackHoles(BlackHoles, Stellar)
   const sagittarius = records[0]
   const layer = byId('deepSky')
-  const panel = byId('deepPanel')
+  const panel: Group = []
+  let revision = 0
+  function commitPanel () {
+    render('deepPanel', <Fragment key={++revision}>{content(panel)}</Fragment>)
+  }
+  function searchList (placeholder: string, initial: number, step: number, query: Query) {
+    panel.push(<Search placeholder={placeholder} initial={initial} step={step} query={query} first={query('', initial)} />)
+  }
   const scale = byId('mapScale')
-  const resetButton = byId('nearby')
-  const backButton = byId('atlasBack')
+  const tracking = model({ index: -1 })
   const base = Surfaces.base + 'galaxies/'
   const group = routes.add(routes.root, 'Local Group', { open })
   const directory = routes.add(routes.root, 'Black holes', { open })
@@ -126,7 +180,7 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
   let zoomTarget: { z: number, x: number, y: number } | null, lastFrame = 0, departingHole = false
   const graphics = new Map<AtlasNode, HTMLElement>()
   let distant: ReturnType<typeof createDistantView>, frame: { photo: number, zoom: number, panX: number, panY: number }
-  let flight: Flyby | null, dots: HTMLCanvasElement | null, matchesStars: AtlasNode[], tracking: HTMLButtonElement[], speed: number
+  let flight: Flyby | null, dots: HTMLCanvasElement | null, matchesStars: AtlasNode[], speed: number
   let starsVisible = true
   const colors: Record<string, string> = { B: '#8de6ff', C: '#ffbf73', Y: '#fff4b3' }
 
@@ -139,52 +193,41 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
     return el
   }
 
-  function link (parent: HTMLElement, title: string, url: string, cls?: string) {
-    const a = node('a', parent, title, cls)
-    a.href = url
-    if (!url.startsWith('#')) { a.target = '_blank'; a.rel = 'noopener' }
-    return a
+  function link (parent: Group, title: string, url: string, cls?: string) {
+    const external = !url.startsWith('#')
+    parent.push(<a href={url} className={cls} target={external ? '_blank' : undefined}
+      rel={external ? 'noopener' : undefined}>{title}</a>)
   }
 
-  function action (parent: HTMLElement, title: string, fn: ()=>void, active?: boolean) {
-    const b = node('button', parent, title)
-    b.type = 'button'
-    b.onclick = fn
-    if (active !== undefined) b.setAttribute('aria-pressed', String(active))
-    return b
+  function action (parent: Group, title: string, fn: () => void, active?: boolean, className?: string) {
+    parent.push(<button type="button" className={className} aria-pressed={active} onClick={fn}>{title}</button>)
   }
 
-  function note (text: string) { return node('p', panel, text, 'deep-note') }
+  function note (text: string) { panel.push(<p className="deep-note">{text}</p>) }
   function heading (type: string, name: string, detail: string) {
-    byId('atlasType').textContent = type
-    byId('atlasName').textContent = name
-    byId('atlasFacts').textContent = detail
+    atlasView.update({ type, name, facts: detail })
   }
-  function row (parent: HTMLElement, item: AtlasNode, text: string, end: string) {
-    const a = link(parent, '', item.route.href, 'atlas-row deep-row')
+  function row (parent: Group, item: AtlasNode, text: string, end: string) {
+    let icon: ReactNode
     if (item.web || item.home || (item.basin && !item.cover)) {
-      node('span', a, '', 'flow-icon').style.color = item.color || item.basin.color
+      icon = <span className="flow-icon" style={{ color: item.color || item.basin.color }} />
     } else if (item.collection || item.member) {
       const target = item.cover || (item.collection ? mw : item)
-      if (target.region && !target.featured) node('span', a, '', 'star-icon')
-      else {
-        const img = node('img', a)
-        img.src = base + target.id + '-small.webp'
-        img.alt = ''
-      }
+      icon = target.region && !target.featured ? <span className="star-icon" /> :
+        <img src={base + target.id + '-small.webp'} alt="" />
     } else if (item.stellar) {
-      node('span', a, '', 'star-icon').style.color = colors[item.kind]
+      icon = <span className="star-icon" style={{ color: colors[item.kind] }} />
     } else {
-      const icon = node('span', a, '', 'hole-icon')
-      if (item.neighbors || item.proxy) icon.classList.add('estimated')
+      icon = <span className={'hole-icon' + (item.neighbors || item.proxy ? ' estimated' : '')} />
     }
-    const info = node('span', a)
-    node('b', info, item.name)
-    node('small', info, text)
-    node('span', a, end)
-    a.onmouseenter = a.onfocus = () => { hover = item; dirty = true }
-    a.onmouseleave = a.onblur = () => { hover = null; dirty = true }
+    const enter = () => { hover = item; dirty = true }
+    const leave = () => { hover = null; dirty = true }
+    parent.push(<a href={item.route.href} className="atlas-row deep-row"
+      onMouseEnter={enter} onFocus={enter} onMouseLeave={leave} onBlur={leave}>
+      {icon}<span><b>{item.name}</b><small>{text}</small></span><span>{end}</span>
+    </a>)
   }
+
   function move (to: View, ms: number) {
     transition = null
     if (ms && !reduced.matches) {
@@ -199,9 +242,10 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
   function leave () {
     mode = transition = hover = zoomTarget = flight = dots = null
     departingHole = false
-    layer.hidden = panel.hidden = true
+    atlasView.update({ deep: false, departing: false })
+    render('deepPanel', null)
     layer.replaceChildren()
-    panel.replaceChildren()
+    panel.length = 0
     graphics.clear()
     markers = []
     document.body.classList.remove('deep-view')
@@ -256,26 +300,23 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
     if (mode === 'photo') origin = selected
     if (mode === 'stellar') origin = selected.galaxy
     if (mode === 'record') origin = nuclei.get(selected) || members.find(g => g.id === selected.host)!
-    panel.hidden = layer.hidden = false
     document.body.classList.add('deep-view')
-    for (const id of ['galaxyList', 'exoPanel', 'atlasCredits']) byId(id).hidden = true
-    panel.replaceChildren()
+    panel.length = 0
     layer.replaceChildren()
     graphics.clear()
     hover = null
     region = []
     markers = []
     Placement.render(byId('atlasPlacement'), Placement.cosmos(mode, selected))
-    scale.hidden = selected === microwave || mode === 'record' || mode === 'photo' || mode === 'stellar'
-    resetButton.hidden = false
+    const hideScale = selected === microwave || mode === 'record' || mode === 'photo' || mode === 'stellar'
     const backName = mode === 'horizon' ? (selected === globe ? 'Cosmic web' : 'Universe') :
       mode === 'web' && area.survey ? (area === universe ? 'Nearby' : 'Cosmic web') :
       mode === 'web' ? (area === web ? 'Laniakea' : area === web.home ? 'Virgo' : 'Superclusters') :
       mode === 'super' ? 'Local Group' : mode === 'cluster' ? (selected.basin?.short || 'Supercluster') :
       mode === 'photo' ? (selected.region?.short || 'Local Group') :
         mode === 'record' || mode === 'stellar' ? (origin?.short || origin?.name || 'Black holes') : 'Milky Way'
-    backButton.textContent = '← ' + backName
-    resetButton.textContent = mode === 'group' ? 'Clouds' : mode === 'holes' ? 'Reset map' : 'Fit view'
+    atlasView.update({ deep: true, departing: false, visible: true, exo: false, showScale: !hideScale, showNearby: true,
+      back: '← ' + backName, nearby: mode === 'group' ? 'Clouds' : mode === 'holes' ? 'Reset map' : 'Fit view' })
     if (mode === 'horizon') {
       if (old === universe) lastSurveyView = { ...universe.view, tilt: camera.tilt, yaw: camera.yaw }
       if (old === globe) lastGlobeView = { ...globe.view, tilt: camera.tilt, yaw: camera.yaw }
@@ -335,6 +376,7 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
       fit()
       move({ ...camera, center: selected.point || camera.center, span: 8, fade: 0, outer: 0, web: 0, survey: 0 }, animate ? 1300 : 0)
     }
+    commitPanel()
   }
 
   function groupCredit (region?: AtlasNode) {
@@ -356,67 +398,50 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
     heading(isSky ? 'Planck 2018 · Full sky' : 'Cosmic horizon', selected.name, isSky
       ? 'Temperature variations around 2.7255 K'
       : '92.4 billion light-years across today')
-    const status = action(panel, '', () => { horizon.load(!isSky); dirty = true })
-    status.id = 'horizonStatus'
-    status.hidden = true
-    status.className = 'deep-action'
+    panel.push(<DataStatus kind="horizon" retry={() => { horizon.load(!isSky); dirty = true }} />)
     if (isSky) {
-      node('div', panel, 'Reading sky…', 'sky-reading').id = 'skyReading'
+      panel.push(<Reading />)
       note('Tap the map to center a direction. Drag to look around. Scroll or pinch to zoom. The circle samples Galactic longitude, latitude and temperature difference.')
-      const tools = node('div', panel, '', 'deep-actions')
+      const tools = groupOf(panel, 'div', 'deep-actions')
       action(tools, 'Cold Spot', () => move({ ...microwave.view, yaw: 209 * deg, tilt: 147 * deg, skyZoom: 6 }, 1100))
       action(tools, 'Whole sky', () => move(microwave.view, 800))
     } else {
-      const facts = node('dl', panel, '', 'deep-facts')
+      const facts = groupOf(panel, 'dl', 'deep-facts')
       fact(facts, 'Age of the universe', '13.8 billion years')
       fact(facts, 'Particle horizon', ly(Horizon.radius))
       fact(facts, 'Last scattering', ly(Horizon.surface))
       link(panel, 'Explore the microwave sky →', microwave.route.href, 'deep-action')
       note('Drag to rotate. Zoom into the center to return to the cosmic web. The thin blue outline marks the limit of what could have reached us since the Big Bang.')
     }
-    const controls = node('div', panel, '', 'web-layers')
-    function toggle (key: 'grid' | 'points' | 'cutaway', label: string) {
-      const holder = node('label', controls)
-      const input = node('input', holder)
-      input.type = 'checkbox'
-      input.checked = settings[key]
-      input.onchange = () => {
-        settings[key] = input.checked
-        if (key === 'cutaway') controls.querySelector<HTMLInputElement>('[data-layer="points"]')!.disabled = !input.checked
-        dirty = true
+    function Layers () {
+      const [, refresh] = useReducer(n => n + 1, 0)
+      function toggle (key: 'grid' | 'points' | 'cutaway', label: string) {
+        return <label><input type="checkbox" data-layer={key} checked={settings[key]}
+          disabled={key === 'points' && !settings.cutaway} onChange={e => {
+            settings[key] = e.currentTarget.checked
+            dirty = true
+            refresh()
+          }} /><span>{label}</span></label>
       }
-      input.dataset.layer = key
-      node('span', holder, label)
-      return input
+      return <>
+        <div className="web-layers">
+          {!isSky && toggle('cutaway', 'Cutaway')}
+          {!isSky && toggle('points', 'Quasars')}
+          {toggle('grid', '30° grid')}
+        </div>
+        <div className="sky-key">
+          <span>CMB temperature difference</span><div className="sky-ramp" />
+          <div className="sky-ticks"><span>−{settings.range} µK</span><span>0</span><span>+{settings.range} µK</span></div>
+          {isSky && <input type="range" min="75" max="375" step="25" value={settings.range}
+            aria-label="Temperature color scale in microkelvin" onChange={e => {
+              settings.range = e.currentTarget.valueAsNumber
+              dirty = true
+              refresh()
+            }} />}
+        </div>
+      </>
     }
-    if (!isSky) {
-      toggle('cutaway', 'Cutaway')
-      toggle('points', 'Quasars').disabled = !settings.cutaway
-    }
-    toggle('grid', '30° grid')
-    const key = node('div', panel, '', 'sky-key')
-    node('span', key, 'CMB temperature difference')
-    node('div', key, '', 'sky-ramp')
-    const ticks = node('div', key, '', 'sky-ticks')
-    const cold = node('span', ticks)
-    node('span', ticks, '0')
-    const hot = node('span', ticks)
-    const update = () => {
-      cold.textContent = '−' + settings.range + ' µK'
-      hot.textContent = '+' + settings.range + ' µK'
-      dirty = true
-    }
-    if (isSky) {
-      const scale = node('input', key)
-      scale.type = 'range'
-      scale.min = String(75)
-      scale.max = String(375)
-      scale.step = String(25)
-      scale.value = String(settings.range)
-      scale.setAttribute('aria-label', 'Temperature color scale in microkelvin')
-      scale.oninput = () => { settings.range = scale.valueAsNumber; update() }
-    }
-    update()
+    panel.push(<Layers />)
     if (isSky) link(panel, 'Return to the observable universe →', globe.route.href, 'deep-action')
     link(panel, 'Zoom into the cosmic web →', universe.route.href, 'deep-action')
     if (isSky) {
@@ -446,66 +471,50 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
         (area.name !== area.label ? area.label + ' · ' : '') + ly(area.distance) + ' comoving distance')
     if (whole) link(panel, 'Zoom out to the observable universe →', globe.route.href, 'deep-action')
     else link(panel, 'Zoom out to the cosmic web →', universe.route.href, 'deep-action')
-    const status = action(panel, '', () => { survey.load(); dirty = true })
-    status.id = 'surveyStatus'
-    status.hidden = true
-    status.className = 'deep-action'
-    const layers = node('div', panel, '', 'web-layers')
-    for (const key of ['galaxies', 'filaments', 'voids'] as const) {
-      const label = node('label', layers)
-      const input = node('input', label)
-      input.type = 'checkbox'
-      input.checked = survey.layers[key]
-      input.onchange = () => { survey.layers[key] = input.checked; dirty = true }
-      node('span', label, key[0].toUpperCase() + key.slice(1))
-    }
-    const range = node('label', panel, '', 'web-depth')
-    node('span', range, 'Thin slice')
-    const slider = node('input', range)
-    slider.type = 'range'
-    slider.min = String(2)
-    slider.max = String(100)
-    slider.value = String(survey.thickness * 100)
-    slider.setAttribute('aria-label', 'Survey slice depth')
-    slider.oninput = () => { survey.thickness = slider.valueAsNumber / 100; dirty = true }
-    node('span', range, 'Full depth')
+    panel.push(<DataStatus kind="survey" retry={() => { survey.load(); dirty = true }} />)
+    panel.push(<div className="web-layers">
+      {(['galaxies', 'filaments', 'voids'] as const).map(key => <label key={key}>
+        <input type="checkbox" defaultChecked={survey.layers[key]}
+          onChange={e => { survey.layers[key] = e.currentTarget.checked; dirty = true }} />
+        <span>{key[0].toUpperCase() + key.slice(1)}</span>
+      </label>)}
+    </div>)
+    panel.push(<label className="web-depth">
+      <span>Thin slice</span>
+      <input type="range" min="2" max="100" defaultValue={survey.thickness * 100} aria-label="Survey slice depth"
+        onInput={e => { survey.thickness = e.currentTarget.valueAsNumber / 100; dirty = true }} />
+      <span>Full depth</span>
+    </label>)
     if (whole) {
       note('Zoom over a ring to explore. Drag to rotate the survey slice. Its edges mark the limits of the sample.')
       row(panel, web, 'Laniakea and five neighboring basins', 'Home')
-      const tabs = node('div', panel, '', 'deep-actions web-tabs')
+      const tabs = groupOf(panel, 'div', 'deep-actions web-tabs')
       const sets = { scl: universe.clusters, filament: universe.byLength, void: universe.byRadius }
       const titles = { scl: 'Superclusters', filament: 'Filaments', void: 'Voids' }
       for (const key of Object.keys(sets) as (keyof typeof sets)[]) {
-        const b = action(tabs, '', () => {
+        const choose = () => {
           survey.filter = key
           zoomFocus = null
           area.last = sets[key][0]
           if (key === 'void') survey.layers.voids = true
           if (key === 'filament') survey.layers.filaments = true
-          panel.replaceChildren()
+          panel.length = 0
           cosmicPanel()
+          commitPanel()
           dirty = true
-        }, key === survey.filter)
-        b.style.setProperty('--layer', Sloan.colors[key])
-        node('strong', b, count(sets[key].length))
-        node('span', b, titles[key])
+        }
+        tabs.push(<button type="button" aria-pressed={key === survey.filter} onClick={choose}
+          style={{ '--layer': Sloan.colors[key] } as CSSProperties}>
+          <strong>{count(sets[key].length)}</strong><span>{titles[key]}</span>
+        </button>)
       }
       const kind = survey.filter
-      const search = node('input', panel)
-      search.type = 'search'
-      search.id = 'regionSearch'
-      search.placeholder = kind === 'scl' ? 'Find a supercluster by name or SCl ID' : 'Find a ' + kind + ' by ID'
-      search.setAttribute('aria-label', search.placeholder)
-      const list = node('div', panel, '', 'region-list')
-      const more = action(panel, 'Show more', () => { limit += 20; refresh() })
-      more.className = 'deep-action'
-      let limit = 12
-      function refresh () {
-        const key = Stellar.searchKey(search.value)
+      searchList(kind === 'scl' ? 'Find a supercluster by name or SCl ID' : 'Find a ' + kind + ' by ID', 12, 20, (text, limit) => {
+        const list: Group = []
+        const key = Stellar.searchKey(text)
         const matches = sets[kind].filter(g => !key || (/^\d+$/.test(key) ? g.number === Number(key) : g.search.includes(key)))
-        list.replaceChildren()
-        more.hidden = matches.length <= limit
-        if (!matches.length) node('p', list, 'No matching ' + titles[kind].toLowerCase() + '.', 'deep-note')
+        const hidden = matches.length <= limit
+        if (!matches.length) list.push(<p className="deep-note">No matching {titles[kind].toLowerCase()}.</p>)
         for (const item of matches.slice(0, limit)) {
           const desc = kind === 'void' ? extent(item.radius) + ' sphere radius' : kind === 'filament' ?
             extent(item.length) + ' long' : (item.label === item.name ? '' : item.label + ' · ') + count(item.count) + ' galaxies'
@@ -514,9 +523,8 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
         hover = key ? matches[0] : null
         if (hover) area.last = hover
         dirty = true
-      }
-      search.oninput = () => { limit = 12; refresh() }
-      refresh()
+        return { list, hidden }
+      })
     } else {
       if (area.kind === 'scl') {
         if (area.number === 61 || area.number === 24) note('This is one of the rich superclusters that form the Sloan Great Wall.')
@@ -557,27 +565,16 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
       number(groups.length) + ' groups · ' + number(total) + ' selectable galaxies')
     if (whole) link(panel, 'Zoom out to the cosmic web →', universe.route.href, 'deep-action')
     else link(panel, 'Zoom out to nearby superclusters →', web.route.href, 'deep-action')
-    const toggle = node('label', panel, '', 'flow-toggle')
-    const checkbox = node('input', toggle)
-    checkbox.type = 'checkbox'
-    checkbox.checked = flows
-    checkbox.onchange = () => { flows = checkbox.checked; dirty = true }
-    node('span', toggle, 'Show reconstructed flows')
+    panel.push(<label className="flow-toggle">
+      <input type="checkbox" defaultChecked={flows} onChange={e => { flows = e.currentTarget.checked; dirty = true }} />
+      <span>Show reconstructed flows</span>
+    </label>)
     note(whole ? 'Zoom over a colored ring to enter a supercluster. Laniakea is home to the Milky Way.' :
       'Zoom over a ring to enter a group. Drag to rotate the map. Distances are measured from the Sun.')
-    const search = node('input', panel)
-    search.type = 'search'
-    search.id = 'regionSearch'
-    search.placeholder = whole ? 'Find a supercluster, group or galaxy' : 'Find a group or galaxy'
-    search.setAttribute('aria-label', search.placeholder)
-    const count = note('')
-    const list = node('div', panel, '', 'region-list')
-    const more = action(panel, 'Show more', () => { limit += 32; refresh() })
-    more.className = 'deep-action'
     const destinations = whole ? [...basins] : area === web.home ? [flow.virgo, ...groups] : groups
-    let limit = 20
-    function refresh () {
-      const key = Stellar.searchKey(search.value)
+    searchList(whole ? 'Find a supercluster, group or galaxy' : 'Find a group or galaxy', 20, 32, (text, limit) => {
+      const list: Group = []
+      const key = Stellar.searchKey(text)
       const found = key ? destinations.filter(g => (g.search || Stellar.searchKey(g.name)).includes(key)) : [...destinations]
       if (key && whole) {
         if ('virgosupercluster'.includes(key)) found.push(flow.virgo)
@@ -595,19 +592,17 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
           })
         }
       }
-      count.textContent = key ? number(matches) + ' matching destinations' : whole ? 'Six nearby flow basins' : 'Groups and clusters'
-      list.replaceChildren()
+      const count = key ? number(matches) + ' matching destinations' : whole ? 'Six nearby flow basins' : 'Groups and clusters'
       for (const item of found.slice(0, limit)) {
         const desc = item.web ? number(item.count) + ' groups' : item.home ? 'Local Group · Milky Way' :
           item.region ? item.region.name : (item.alias ? item.alias + ' · ' : '') + item.count + ' galaxies'
         row(list, item, desc, item.distance ? ly(item.distance) : item === web.home || item.home ? 'Home' : '→')
       }
       hover = key ? found[0] : null
-      more.hidden = matches <= limit
+      const hidden = matches <= limit
       dirty = true
-    }
-    search.oninput = () => { limit = 20; refresh() }
-    refresh()
+      return { list, hidden, count }
+    })
     note('Points trace 43,038 galaxies from the 2MASS Redshift Survey. Faint background points provide context. The survey misses many galaxies behind the Milky Way.')
     note('Curves follow reconstructed galaxy motions. Each color marks a region flowing toward the same attractor. Boundaries vary by model. Some reconstructions place Laniakea inside the larger Shapley basin.')
     note('Groups use a shared estimated distance and the nearest Cosmicflows-4 grid cell. The map uses H₀ = 75 km/s/Mpc. Mly and Gly mean million and billion light-years.')
@@ -628,38 +623,27 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
         (region.alias ? region.alias + ' · ' : '') + ly(region.distance) + ' from the Sun' + (region.error ? ' · ±' + region.error + '%' : ''))
       link(panel, 'Zoom out to ' + parent.name + ' →', parent.href, 'deep-action')
     }
-    const search = node('input', panel)
-    search.type = 'search'
-    search.id = 'regionSearch'
-    search.placeholder = all ? 'Find a group or galaxy' : region.sloan ? 'Find a DR8 galaxy by ID' : 'Find a galaxy by name or PGC'
-    search.setAttribute('aria-label', search.placeholder)
-    const count = note('')
-    const list = node('div', panel, '', 'region-list')
-    const more = action(panel, 'Show more', () => { limit += 40; refresh() })
-    more.className = 'deep-action'
-    let limit = 24
-    function refresh () {
-      const key = Stellar.searchKey(search.value)
+    searchList(all ? 'Find a group or galaxy' : region.sloan ? 'Find a DR8 galaxy by ID' : 'Find a galaxy by name or PGC', 24, 40, (text, limit) => {
+      const list: Group = []
+      const key = Stellar.searchKey(text)
       const found = all ? cosmos.regions.filter(g => Stellar.searchKey(g.name).includes(key)) : []
       if (!all || key) {
         if (all) found.push(...members.filter(g => Stellar.searchKey(g.name + g.alias).includes(key)))
         const items = all ? atlas.galaxies : region.galaxies
         found.push(...items.filter(g => g.search.includes(key)))
       }
-      count.textContent = key ? found.length + ' matching destinations' : all ? 'Groups and clusters' :
+      const count = key ? found.length + ' matching destinations' : all ? 'Groups and clusters' :
         found.length + ' catalogue galaxies · ' + region.featured.length + ' featured'
-      list.replaceChildren()
       for (const item of found.slice(0, limit)) {
         const desc = item.collection ? (item.galaxies || members).length + ' galaxies' :
           all ? (item.region?.name || 'Local Group') : item.alias
         row(list, item, desc, item.distance ? ly(item.distance) : 'Home')
       }
-      more.hidden = found.length <= limit
+      const hidden = found.length <= limit
       hover = key && found.length ? found[0] : null
       dirty = true
-    }
-    search.oninput = () => { limit = 24; refresh() }
-    refresh()
+      return { list, hidden, count }
+    })
     note(all ? 'The Local Group sits near the edge of this flattened region. Virgo Cluster is its dense center. The map includes nearby structures such as Fornax. Smaller lights trace the galaxy distribution. Mly means million light-years.' :
       region.sloan ? 'Zoom over a galaxy or select its DR8 number to see a Sloan optical image.' :
       'Zoom over a galaxy or choose a name. Bright images are enlarged for visibility. Other members load a 2MASS infrared field on demand.')
@@ -674,45 +658,37 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
   }
 
   function surveyPanel (g: AtlasNode) {
-    const tools = node('div', panel, '', 'deep-actions')
-    const search = node('input', panel)
-    search.id = 'surveySearch'
-    search.type = 'search'
-    search.placeholder = 'Find a star or binary'
-    search.setAttribute('aria-label', search.placeholder)
-    const count = node('p', panel, '', 'deep-note')
-    const results = node('div', panel, '', 'survey-list')
-    const more = action(panel, 'Show more', () => { limit += 24; update() })
-    more.className = 'deep-action'
     const state = g.searchState ||= { kind: '', text: '' }
     let limit = 6
-    search.value = state.text
     const types = { '': 'All', B: 'Binaries', C: 'Cepheids', Y: 'Supergiants' }
-    for (const [kind, text] of Object.entries(types)) {
-      if (kind && !g.stars.some(s => s.kind === kind)) continue
-      const button = action(tools, text, () => {
-        state.kind = kind
-        limit = 6
-        update()
-      })
-      button.dataset.kind = kind
-    }
-    search.oninput = () => { state.text = search.value; limit = 6; update() }
-    function update () {
-      for (const b of tools.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.kind === state.kind))
+    function selectStars () {
       const q = Stellar.searchKey(state.text)
       matchesStars = g.stars.filter(s => (!state.kind || s.kind === state.kind) &&
         (!q || Stellar.searchKey(s.name + ' ' + starClass(s)).includes(q)))
-      count.textContent = (matchesStars.length === g.stars.length ? '' : matchesStars.length + ' of ') +
-        g.stars.length + ' selected stars and systems'
-      results.replaceChildren()
-      for (const s of matchesStars.slice(0, limit)) {
-        row(results, s, starClass(s), s.days ? fmt(s.days) + ' d' : s.spectral)
-      }
-      more.hidden = matchesStars.length <= limit
       dirty = true
     }
-    update()
+    selectStars()
+    function SurveyStars () {
+      const [, refresh] = useReducer(n => n + 1, 0)
+      function update () { limit = 6; selectStars(); refresh() }
+      const list: Group = []
+      for (const s of matchesStars.slice(0, limit)) {
+        row(list, s, starClass(s), s.days ? fmt(s.days) + ' d' : s.spectral)
+      }
+      return <>
+        <div className="deep-actions">{Object.entries(types).map(([kind, text]) =>
+          (!kind || g.stars.some(s => s.kind === kind)) && <button key={kind} type="button" data-kind={kind}
+            aria-pressed={kind === state.kind} onClick={() => { state.kind = kind; update() }}>{text}</button>)}</div>
+        <input id="surveySearch" type="search" value={state.text} placeholder="Find a star or binary"
+          aria-label="Find a star or binary" onChange={e => { state.text = e.currentTarget.value; update() }} />
+        <p className="deep-note">{matchesStars.length !== g.stars.length && matchesStars.length + ' of '}
+          {g.stars.length} selected stars and systems</p>
+        <div className="survey-list">{content(list)}</div>
+        <button type="button" className="deep-action" hidden={matchesStars.length <= limit}
+          onClick={() => { limit += 24; refresh() }}>Show more</button>
+      </>
+    }
+    panel.push(<SurveyStars />)
     note('Zoom over a marker or select a name. Markers show approximate sky positions within the survey fields. Individual depths are unknown.')
   }
 
@@ -758,34 +734,33 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
   function track (index: number) {
     distant.track(index)
     targetView(1, 0, 0)
-    tracking.forEach((button, i) => button.setAttribute('aria-pressed', String(index === i - 1)))
+    tracking.update({ index })
   }
   function stellarPanel () {
     const s = selected
     heading(starClass(s), s.name, s.galaxy.name + ' · Host distance ' + ly(s.galaxy.distance))
-    tracking = []
-    if (s.kind === 'B') {
-      const bar = node('div', panel, '', 'deep-actions')
-      tracking = ['Pair', 'Star A', 'Star B'].map((title, i) => action(bar, title, () => track(i - 1), !i))
+    speed = 1
+    tracking.update({ index: -1 })
+    function StellarControls () {
+      const { index } = tracking.use()
+      const [, refresh] = useReducer(n => n + 1, 0)
+      return <>
+        {s.kind === 'B' && <div className="deep-actions">
+          {['Pair', 'Star A', 'Star B'].map((title, i) =>
+            <button type="button" key={title} onClick={() => track(i - 1)} aria-pressed={index === i - 1}>{title}</button>)}
+        </div>}
+        <div className="deep-actions">
+          <button type="button" id="starPlayback" onClick={() => { paused = !paused; refresh() }}>
+            {paused ? 'Play' : 'Pause'}
+          </button>
+          <input type="range" aria-label="Stellar playback speed" min="-3" max="3" defaultValue="0"
+            onInput={e => { speed = 2 ** e.currentTarget.valueAsNumber; refresh() }} />
+        </div>
+        <p className="deep-note">{s.days ? fmt(speed * distant.rate) + ' Earth days per second' : speed + '× playback'}</p>
+      </>
     }
-    const controls = node('div', panel, '', 'deep-actions')
-    const play = action(controls, '', () => { paused = !paused; refresh() })
-    play.id = 'starPlayback'
-    const slider = node('input', controls)
-    slider.type = 'range'
-    slider.setAttribute('aria-label', 'Stellar playback speed')
-    slider.min = String(-3)
-    slider.max = String(3)
-    slider.value = String(0)
-    slider.oninput = refresh
-    const label = note('')
-    function refresh () {
-      speed = 2 ** slider.valueAsNumber
-      play.textContent = paused ? 'Play' : 'Pause'
-      label.textContent = s.days ? fmt(speed * distant.rate) + ' Earth days per second' : speed + '× playback'
-    }
-    refresh()
-    const facts = node('dl', panel, '', 'deep-facts')
+    panel.push(<StellarControls />)
+    const facts = groupOf(panel, 'dl', 'deep-facts')
     if (s.days) fact(facts, s.kind === 'B' ? 'Orbital period' : 'Pulsation period', s.days + ' days')
     if (s.spectral) fact(facts, 'Spectral type', s.spectral)
     if (s.mag != null) fact(facts, 'V magnitude', s.mag)
@@ -839,38 +814,41 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
   function galaxyPanel () {
     const g = selected
     const [band, , , , credit, url, description, features] = g.photos[photo]
-    panel.replaceChildren()
+    panel.length = 0
     heading(g.type, g.name, g.alias + ' · ' + ly(g.distance) + ' from the Sun')
-    const tabs = node('div', panel, '', 'deep-actions')
+    const tabs = groupOf(panel, 'div', 'deep-actions')
     g.photos.forEach(([title], i) => action(tabs, title, () => {
       if (i === photo) return
       photo = i
       galaxyPanel()
+      commitPanel()
       resetPhoto()
     }, photo === i))
     if (!g.region) {
-      const toggle = action(tabs, starsVisible ? 'Hide markers' : 'Show markers', () => {
-        starsVisible = !starsVisible
-        toggle.textContent = starsVisible ? 'Hide markers' : 'Show markers'
-        dirty = true
-      })
+      function MarkerToggle () {
+        const [, refresh] = useReducer(n => n + 1, 0)
+        return <button type="button" onClick={() => { starsVisible = !starsVisible; dirty = true; refresh() }}>
+          {starsVisible ? 'Hide markers' : 'Show markers'}
+        </button>
+      }
+      tabs.push(<MarkerToggle />)
       surveyPanel(g)
     } else {
       if (g.nucleus) row(panel, g.nucleus, 'Central black hole', fmt(g.nucleus.mass) + ' M☉')
       if (credit === Virgo.legacy) link(panel, credit, 'https://www.legacysurvey.org/acknowledgment/', 'deep-source')
       if (url === g.photos[photo][1]) {
-        const status = note('Loading the survey field…')
-        status.id = 'fieldStatus'
+        render('fieldStatus', 'Loading the survey field…')
+        panel.push(<div className="deep-note" id="fieldStatus"><Slot name="fieldStatus" /></div>)
       }
     }
     note(description)
     if (features) {
-      const targets = node('div', panel, '', 'deep-actions')
+      const targets = groupOf(panel, 'div', 'deep-actions')
       for (const [title, x, y, z] of features) action(targets, title, () => focusOn(x, y, z))
     }
     note('Scroll or pinch for detail. Drag to pan. These are color-mapped telescope images seen from Earth.')
     for (const b of records.filter(o => o.host === g.id)) row(panel, b, b.kind, b.mass ? fmt(b.mass) + ' M☉' : '→')
-    const facts = node('dl', panel, '', 'deep-facts')
+    const facts = groupOf(panel, 'dl', 'deep-facts')
     fact(facts, 'Galactic longitude', g.l.toFixed(3) + '°')
     fact(facts, 'Galactic latitude', g.b.toFixed(3) + '°')
     if (g.region) {
@@ -887,9 +865,9 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
       if (g.region.basin) groupCredit(g.region)
       else link(panel, 'Kourkchi & Tully · Catalogue ↗', Virgo.catalog, 'deep-source')
     } else fact(facts, 'Optical diameter', fmt(g.arcmin) + '′')
-    const credits = node('div', panel, '', 'deep-note')
+    const credits = groupOf(panel, 'div', 'deep-note')
     link(credits, band + ' ↗', url)
-    if (credit !== Virgo.legacy) node('p', credits, credit)
+    if (credit !== Virgo.legacy) credits.push(<p>{credit}</p>)
     if (g.region?.sloan) link(credits, 'SDSS · Image credits and licence ↗', 'https://sdss.org/collaboration/image-use-policy/')
     if (credit === Virgo.legacy || credit.startsWith('ESO') || url.includes('esahubble.org')) link(credits, 'CC BY 4.0 · Resized and edge-faded', 'https://creativecommons.org/licenses/by/4.0/')
     if (g.region?.basin) link(panel, g.region.basin.name + ' →', g.region.basin.route.href, 'deep-action')
@@ -897,9 +875,8 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
     else link(panel, 'View all galaxies →', group.href, 'deep-action')
   }
 
-  function fact (parent: HTMLElement, key: string, value: string | number) {
-    node('dt', parent, key)
-    node('dd', parent, String(value))
+  function fact (parent: Group, key: string, value: string | number) {
+    parent.push(<><dt>{key}</dt><dd>{String(value)}</dd></>)
   }
 
   const sources = Placement.blackHoleSources
@@ -926,44 +903,37 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
   }
   function holePanel () {
     heading('Observational catalogues', 'Black holes', 'Systems, candidates and merger events')
-    const search = node('input', panel)
-    search.type = 'search'
-    search.id = 'holeSearch'
-    search.placeholder = 'Search all names or event IDs'
-    search.setAttribute('aria-label', search.placeholder)
-    search.value = query
-    const tabs = node('div', panel, '', 'deep-actions')
-    const toggle = node('label', panel, '', 'depth-toggle')
-    const check = node('input', toggle)
-    check.type = 'checkbox'
-    check.checked = estimates
-    toggle.append(' Include estimated positions')
-    const count = node('div', panel, '', 'deep-note')
-    const list = node('div', panel)
-    const more = action(panel, 'Show more', () => { maxRows += 30; refresh() })
-    more.className = 'deep-action'
+    function BlackHoles () {
+      const [, refresh] = useReducer(n => n + 1, 0)
+      const rows = records.filter(matches)
+      const list: Group = []
+      const change = () => {
+        maxRows = 20
+        hover = null
+        resetMap(true)
+        refresh()
+      }
+      for (const b of rows.slice(0, maxRows)) row(list, b, sourceLine(b), b.mass ? fmt(b.mass) + ' M☉' : '→')
+      const placeholder = 'Search all names or event IDs'
+      return <>
+        <input id="holeSearch" type="search" placeholder={placeholder} aria-label={placeholder}
+          value={query} onChange={e => { query = e.currentTarget.value; change() }} />
+        <div className="deep-actions">
+          {['Milky Way', 'Other galaxies', 'Candidates', 'Mergers', 'All'].map(name =>
+            <button key={name} type="button" aria-pressed={!query && name === filter}
+              onClick={() => { filter = name; query = ''; change() }}>{name}</button>)}
+        </div>
+        <label className="depth-toggle"><input type="checkbox" checked={estimates}
+          onChange={e => { estimates = e.currentTarget.checked; change() }} /> Include estimated positions</label>
+        <div className="deep-note">{rows.length} {rows.length === 1 ? 'result' : 'results'} · {rows.filter(o => o.point).length} with map positions</div>
+        <div>{content(list)}</div>
+        <button className="deep-action" type="button" hidden={rows.length <= maxRows}
+          onClick={() => { maxRows += 30; refresh() }}>Show more</button>
+      </>
+    }
+    panel.push(<BlackHoles />)
     note('Amber markers use an assumed host distance or an estimate from five nearby sightlines. Violet marks catalogue distances. A shared sky direction does not establish physical proximity.')
     note('December 2026 selection. Active nuclei and binaries can have multiple measurements. Merger events are listed separately and may involve neutron stars.')
-    function refresh () {
-      const rows = records.filter(matches)
-      tabs.replaceChildren()
-      for (const name of ['Milky Way', 'Other galaxies', 'Candidates', 'Mergers', 'All']) {
-        action(tabs, name, () => { filter = name; search.value = query = ''; change() }, !query && name === filter)
-      }
-      count.textContent = rows.length + (rows.length === 1 ? ' result' : ' results') + ' · ' + rows.filter(o => o.point).length + ' with map positions'
-      list.replaceChildren()
-      more.hidden = rows.length <= maxRows
-      for (const b of rows.slice(0, maxRows)) row(list, b, sourceLine(b), b.mass ? fmt(b.mass) + ' M☉' : '→')
-    }
-    function change () {
-      maxRows = 20
-      hover = null
-      refresh()
-      resetMap(true)
-    }
-    search.oninput = () => { query = search.value.trim(); change() }
-    check.onchange = () => { estimates = check.checked; change() }
-    refresh()
   }
 
   function recordPanel () {
@@ -973,10 +943,9 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
     const host = satellite?.name || b.host
     const title = b.image ? 'Supermassive black hole' : status(b)
     heading(title, b.name, [host, b.image ? 'Radio observation & disk model' : b.source].filter(Boolean).join(' · '))
-    let controls
-    if (b.mass && !event) controls = node('div', panel, '', 'deep-actions')
-    const modelNote = node('div', panel, '', 'deep-note')
-    const facts = node('dl', panel, '', 'deep-facts')
+    const controls = b.mass && !event
+    if (controls) panel.push(<DiskControls />)
+    const facts = groupOf(panel, 'dl', 'deep-facts')
     const mass = (n: number) => fmt(n) + ' M☉'
     if (event) {
       if (b.m1) fact(facts, 'Primary', mass(b.m1))
@@ -1018,7 +987,7 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
       if (b.mass) note('Radius assumes a non-rotating black hole of the quoted mass. M☉ is the mass of the Sun.')
     }
     if (satellite) link(panel, 'Explore ' + satellite.name + ' →', satellite.route.href, 'deep-action')
-    if (b.point) action(panel, 'Locate on map', () => { query = b.name; go(directory) }).className = 'deep-action'
+    if (b.point) action(panel, 'Locate on map', () => { query = b.name; go(directory) }, undefined, 'deep-action')
     if (b.image) {
       const image = node('img', layer, '', 'eht-image')
       photoNode = image
@@ -1040,28 +1009,32 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
         if (!b.m1 && !b.mass) node('p', photoNode, 'No mass estimate in this catalogue')
       }
     }
-    if (controls) {
-      const display = (model: boolean) => {
-        modeled = model
-        photoNode.hidden = model
-        controls.replaceChildren()
-        action(controls, 'Disk simulation', () => display(true), model)
-        action(controls, b.image ? 'EHT image' : 'Size diagram', () => display(false), !model)
-        modelNote.hidden = !model
-        if (model) {
-          if (!lens) lens = createBlackHoleView()
-          const play = action(controls, paused ? 'Play' : 'Pause', () => {
-            paused = !paused
-            play.textContent = paused ? 'Play' : 'Pause'
-          })
-          play.id = 'diskPlayback'
-          modelNote.textContent = 'Drag to change the viewing angle. Scroll or pinch to zoom. This simulation traces light around a non-rotating black hole. The thin disk, colors and motion are illustrative.'
-          link(modelNote, 'NASA · Light bending and beaming ↗', 'https://science.nasa.gov/svs/black-hole-with-accretion-disk-visualization/', 'deep-source')
-        }
-        fit()
-      }
-      display(!!b.image || (b.grade === 'A' && b.kind === 'X-ray binary'))
-    } else { modeled = false; modelNote.hidden = true }
+    function display (model: boolean) {
+      modeled = model
+      photoNode.hidden = model
+      if (model && !lens) lens = createBlackHoleView()
+      fit()
+    }
+    function DiskControls () {
+      const [, refresh] = useReducer(n => n + 1, 0)
+      return <>
+        <div className="deep-actions">
+          <button type="button" aria-pressed={modeled} onClick={() => { display(true); refresh() }}>Disk simulation</button>
+          <button type="button" aria-pressed={!modeled} onClick={() => { display(false); refresh() }}>
+            {b.image ? 'EHT image' : 'Size diagram'}
+          </button>
+          {modeled && <button type="button" id="diskPlayback" onClick={() => { paused = !paused; refresh() }}>
+            {paused ? 'Play' : 'Pause'}
+          </button>}
+        </div>
+        {modeled && <div className="deep-note">
+          Drag to change the viewing angle. Scroll or pinch to zoom. This simulation traces light around a non-rotating black hole. The thin disk, colors and motion are illustrative.
+          <a href="https://science.nasa.gov/svs/black-hole-with-accretion-disk-visualization/" className="deep-source" target="_blank" rel="noopener">NASA · Light bending and beaming ↗</a>
+        </div>}
+      </>
+    }
+    if (controls) display(!!b.image || (b.grade === 'A' && b.kind === 'X-ray binary'))
+    else modeled = false
   }
 
   function resetMap (animate: boolean) {
@@ -1082,19 +1055,18 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
       image.alt = g.name
       image.onload = () => image.classList.add('loaded')
       if (id.startsWith('https://')) {
-        const status = document.getElementById('fieldStatus')
         image.dataset.full = 'true'
         image.onload = () => {
           image.classList.add('loaded')
-          if (status) status.hidden = true
+          if (image.isConnected && g === selected) render('fieldStatus', null)
         }
         image.onerror = () => {
-          if (!status) return
-          status.textContent = 'The survey did not respond. '
-          action(status, 'Retry', () => {
-            status.textContent = 'Loading the survey field…'
+          if (!image.isConnected || g !== selected) return
+          const retry = () => {
+            render('fieldStatus', 'Loading the survey field…')
             image.src = id
-          })
+          }
+          render('fieldStatus', <>The survey did not respond. <button type="button" onClick={retry}>Retry</button></>)
         }
         image.src = id
       } else image.src = base + id + '-small.webp'
@@ -1511,11 +1483,11 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
     if (mode === 'group') {
       if (camera.span < 900000) {
         move(overview, 900)
-        resetButton.textContent = 'Clouds'
+        atlasView.update({ nearby: 'Clouds' })
       } else {
         origin = mw
         move({ ...local, center: members[3].point.clone().multiplyScalar(.46), span: 440000, tilt: 1.6, yaw: -.8 }, 1100)
-        resetButton.textContent = 'Full group'
+        atlasView.update({ nearby: 'Full group' })
       }
     } else if (mode === 'super') move(cosmos.overview, 800)
     else if (mode === 'cluster' || mode === 'web' || mode === 'horizon') move(selected.view, 800)
@@ -1527,11 +1499,11 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
   function returnHome (animate: boolean) {
     if (mode === 'record' && animate && !reduced.matches) {
       departingHole = true
-      panel.hidden = true
+      atlasView.update({ departing: true })
       move(local, 1380)
     } else if (mode === 'group' && animate && !reduced.matches) {
       mode = 'leaving'
-      panel.hidden = true
+      atlasView.update({ departing: true })
       move(local, 1400)
     } else leave()
   }

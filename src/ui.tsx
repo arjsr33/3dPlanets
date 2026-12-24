@@ -1,16 +1,25 @@
 import { Fragment, type ReactNode } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
+import { model } from './view.ts'
 import { SpaceRoutes, type Route } from './routes.ts'
 import type { Quality } from './performance.ts'
 
-const roots = new WeakMap<HTMLElement, Root>()
-function render (container: HTMLElement, view: ReactNode) {
-  let root = roots.get(container)
-  if (!root) {
-    root = createRoot(container)
-    roots.set(container, root)
+const regions = new Map<string, ReturnType<typeof model<{ content: ReactNode }>>>()
+
+function region (id: string) {
+  let slot = regions.get(id)
+  if (!slot) {
+    slot = model<{ content: ReactNode }>({ content: null })
+    regions.set(id, slot)
   }
-  root.render(view)
+  return slot
+}
+
+export function Slot ({ name }: { name: string }) {
+  return region(name).use().content
+}
+
+export function render (target: string | HTMLElement, content: ReactNode) {
+  region(typeof target === 'string' ? target : target.id).update({ content })
 }
 
 export function renderTrail (slot: HTMLElement, route: Route) {
@@ -27,7 +36,7 @@ export function renderDirectory (slot: HTMLElement, destinations: Route[]) {
   </div>))
 }
 
-interface PositionReport {
+export interface PositionReport {
   method: string
   rows: [string, string][]
   notes: string[]
@@ -35,7 +44,11 @@ interface PositionReport {
 }
 
 export function renderPosition (slot: HTMLElement, record: PositionReport) {
-  render(slot, <details className="placement" key={location.hash}>
+  render(slot, <Position record={record} />)
+}
+
+export function Position ({ record }: { record: PositionReport }) {
+  return (<details className="placement" key={location.hash}>
     <summary>Position &amp; sources<span>{record.method}</span></summary>
     <dl>{record.rows.map(([name, value]) => <Fragment key={name}><dt>{name}</dt><dd>{value}</dd></Fragment>)}</dl>
     {record.notes.map(text => <p key={text}>{text}</p>)}

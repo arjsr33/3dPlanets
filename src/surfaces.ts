@@ -1,6 +1,6 @@
 import { surfaceLevel } from './detail.ts'
 import type { Surface, BodyData, Uniforms } from './bodies.ts'
-import { byId } from './dom.ts'
+import { focus } from './view.ts'
 import * as THREE from 'three'
 import { JupiterWeather } from './jupiter.ts'
 
@@ -69,7 +69,7 @@ const Surfaces = (() => {
       geometry.computeVertexNormals()
       mesh.geometry = geometry
     }, undefined, () => {
-      if (detailed?.mesh === mesh) byId('textureStatus').textContent = 'Shape unavailable'
+      if (detailed?.mesh === mesh) focus.update({ loading: 'Shape unavailable' })
     })
   }
 
@@ -251,7 +251,14 @@ const Surfaces = (() => {
         float ocean = smoothstep(0.02, 0.18, albedo.b - albedo.r);
         float glint = pow(max(dot(reflect(-light, n), eye), 0.0), 36.0);
         color += vec3(0.58, 0.72, 0.86) * ocean * glint * 0.55;
-        color += texture2D(night, coords).rgb * (1.0 - day) * 0.86;
+        // Preserve mip selection at the terminator. On the fully lit side
+        // the coefficient is exactly zero, so skip the night map fetch.
+        #if __VERSION__ >= 300
+          vec2 dx = dFdx(coords), dy = dFdy(coords);
+          if (day < 1.0) color += textureGrad(night, coords, dx, dy).rgb * (1.0 - day) * 0.86;
+        #else
+          color += texture2D(night, coords).rgb * (1.0 - day) * 0.86;
+        #endif
         color = mix(color, vec3(0.065 + diffuse * 1.04), cloud * 0.86);
         color += vec3(0.02, 0.085, 0.18) * day;
       #endif
@@ -362,35 +369,30 @@ const Surfaces = (() => {
   function titanView (infrared: boolean) {
     if (detailed?.mesh.name !== 'Titan') return
     const view = detailed
-    const status = byId('textureStatus')
-    const surface = byId('surfaceType')
     function show (active: boolean) {
       view.uniforms.seeThrough.value = active
       view.mesh.getObjectByName('Upper haze')!.visible = !active
-      surface.textContent = active ? 'Cassini · 938 nm surface brightness' : view.mesh.userData.surface
-      for (const button of document.querySelectorAll('#titanSpectrum button')) {
-        button.setAttribute('aria-pressed', String((button.id === 'titanInfrared') === active))
-      }
+      focus.update({ infrared: active, surface: active ? 'Cassini · 938 nm surface brightness' : view.mesh.userData.surface })
     }
     view.requestIR = infrared
     if (!infrared || view.uniforms.infrared.value) {
-      status.textContent = ''
+      focus.update({ loading: '' })
       return show(infrared)
     }
     if (view.irMap) return
-    status.textContent = 'Loading Cassini mosaic…'
+    focus.update({ loading: 'Loading Cassini mosaic…' })
     view.irMap = map('titan-938nm.webp', loaded => {
       if (detailed !== view) return
       view.uniforms.infrared.value = loaded
       if (!view.requestIR) return
       show(true)
-      status.textContent = ''
+      focus.update({ loading: '' })
     }, () => {
       view.irMap?.dispose()
       view.irMap = null
       if (detailed === view && view.requestIR) {
         show(false)
-        status.textContent = 'Infrared unavailable · try again'
+        focus.update({ loading: 'Infrared unavailable · try again' })
       }
     })
   }
@@ -448,8 +450,7 @@ const Surfaces = (() => {
       detailed.texture?.dispose()
       detailed = null
     }
-    const status = byId('textureStatus')
-    status.textContent = ''
+    focus.update({ loading: '' })
     if (!mesh) return
     const uniforms = mesh.material.uniforms
     if (mesh.userData.simplified) mesh.geometry = rock(mesh.userData)
@@ -470,13 +471,13 @@ const Surfaces = (() => {
         uniforms.hasStormMap.value = true
       })
     }
-    status.textContent = 'Loading surface…'
+    focus.update({ loading: 'Loading surface…' })
     const texture = map(mesh.name.toLowerCase() + '.webp', loaded => {
       if (detailed?.texture !== loaded) return
       uniforms.surface.value = loaded
-      status.textContent = ''
+      focus.update({ loading: '' })
     }, () => {
-      if (detailed?.texture === texture) status.textContent = 'Showing preview'
+      if (detailed?.texture === texture) focus.update({ loading: 'Showing preview' })
     })
     detailed.texture = texture
   }

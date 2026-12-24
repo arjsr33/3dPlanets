@@ -1,3 +1,4 @@
+import { skyStatus } from './view.ts'
 import type { AtlasNode, View, Open, Mark } from './atlas.ts'
 import type { Routes } from './routes.ts'
 import * as THREE from 'three'
@@ -226,14 +227,9 @@ function createHorizon (context: THREE.WebGLRenderer, globe: AtlasNode, sky: Atl
     if (!points && includePoints) request('Quasars', 'dr16q.bin', 6 * quasars, setQuasars)
   }
   function draw (renderer: THREE.WebGLRenderer, lens: THREE.PerspectiveCamera, camera: View, depth: number, w: number, h: number) {
-    const status = document.querySelector<HTMLButtonElement>('#horizonStatus')
-    if (status) {
-      const problem = [...failed].filter(name => name === 'Planck map' || !(camera.skyMap ?? 0))
-      status.hidden = !!map && (!!(camera.skyMap ?? 0) || !!points)
-      status.disabled = !problem.length
-      status.textContent = problem.length ? problem.join(' · ') + ' unavailable · Retry' :
-        map ? 'Loading quasars…' : 'Loading Planck sky…'
-    }
+    const problem = [...failed].filter(name => name === 'Planck map' || !(camera.skyMap ?? 0))
+    skyStatus.update({ horizon: map && (camera.skyMap || points) ? ''
+      : problem.length ? problem.join(' · ') + ' unavailable · Retry' : map ? 'Loading quasars…' : 'Loading Planck sky…' })
     const u = uniforms
     u.screen.value.set(w, h)
     u.basis.value.setFromMatrix4(lens.matrixWorld)
@@ -251,12 +247,11 @@ function createHorizon (context: THREE.WebGLRenderer, globe: AtlasNode, sky: Atl
       u.pointSize.value = renderer.getPixelRatio() * THREE.MathUtils.clamp(Math.min(w, h) / 800, .57, 1.2)
       points.visible = options.points && options.cutaway && u.intensity.value > .01
     }
-    const readout = document.getElementById('skyReading')
-    if (readout && map) {
+    if (camera.skyMap && map) {
       const t = Horizon.sample(map, camera.yaw, camera.tilt)
       const l = ((camera.yaw * 180 / Math.PI) % 360 + 360) % 360
       const b = 90 - camera.tilt * 180 / Math.PI
-      readout.textContent = 'ℓ ' + l.toFixed(1) + '°   b ' + b.toFixed(1) + '°   ' + (t > 0 ? '+' : '') + t + ' µK'
+      skyStatus.update({ reading: 'ℓ ' + l.toFixed(1) + '°   b ' + b.toFixed(1) + '°   ' + (t > 0 ? '+' : '') + t + ' µK' })
     }
     const clear = renderer.autoClear
     renderer.autoClear = false

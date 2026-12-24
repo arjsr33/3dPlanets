@@ -67,9 +67,7 @@ export interface SolarBody {
   speedMultiplier: number
   radius: number
   named: boolean
-  control?: HTMLElement
   label: HTMLButtonElement
-  row?: HTMLElement
 }
 
 export interface Inspection {

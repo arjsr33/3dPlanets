@@ -1,3 +1,4 @@
+import { sunlight, focus } from './view.ts'
 import type { Uniforms } from './bodies.ts'
 import { byId } from './dom.ts'
 import * as THREE from 'three'
@@ -158,11 +159,7 @@ const Solar = (() => {
       overview: { material: sun.material, geometry: sun.geometry },
       glow: sun.children[0], request: 0, frame: peak, rate: 1, textures: [], band: 'activity', source: ''
     }
-    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-solar]')) button.setAttribute('aria-pressed', 'false')
-    byId('solarTools').hidden = false
-    byId('solarFrame').max = String(times.length - 1)
-    byId('solarReplay').hidden = true
-    byId('solarMotion').hidden = false
+    sunlight.update({ band: '', max: times.length - 1, motion: true, replay: false })
     setPaused(window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     setSpeed()
     select('activity')
@@ -170,16 +167,14 @@ const Solar = (() => {
 
   function setPaused (paused: boolean) {
     current!.frozen = paused
-    byId('pauseSolar').textContent = paused ? '▶ Play' : 'Ⅱ Pause'
-    byId('pauseSolar').setAttribute('aria-label', paused ? 'Play solar activity' : 'Pause solar activity')
+    sunlight.update({ paused })
   }
 
   function setSpeed () {
     const slider = byId('solarSpeed')
     const rate = motion.rates[slider.valueAsNumber]
     current!.rate = rate
-    byId('solarSpeedValue').textContent = rate + '×'
-    slider.setAttribute('aria-valuetext', rate + '×')
+    sunlight.update({ rate })
   }
 
   function trigger () {
@@ -205,14 +200,13 @@ const Solar = (() => {
     clearTimeout(current!.timer)
     current!.playing = false
     current!.paused = paused
-    byId('playFlare').textContent = paused ? '▶ Resume' : '▶ Replay'
+    sunlight.update({ play: paused ? '▶ Resume' : '▶ Replay' })
   }
 
   function leave () {
     const view = current!
     stop()
     current = null
-    byId('solarTools').hidden = true
     Object.assign(view.sun, view.overview)
     view.sun.remove(view.halo, view.activity.arcs)
     view.activity.dispose()
@@ -232,9 +226,8 @@ const Solar = (() => {
     const sameBand = view.source === source
     const files = [snapshot(source, frame)]
     if (!sameBand) files.push(...config.sides)
-    const status = byId('textureStatus')
     const loader = new THREE.TextureLoader()
-    if (!sameBand) status.textContent = 'Loading SDO…'
+    if (!sameBand) focus.update({ loading: 'Loading SDO…' })
     // Keep the previous observation until every new texture is available.
     const result = await Promise.all(files.map(file =>
       loader.loadAsync(view.base + 'solar/' + file + '.webp').catch(() => null)
@@ -244,8 +237,8 @@ const Solar = (() => {
       result.forEach(t => t?.dispose())
       if (!stale) {
         stop()
-        status.textContent = 'Image unavailable · reselect view to retry'
-        byId('solarFrame').value = String(view.frame)
+        focus.update({ loading: 'Image unavailable · reselect view to retry' })
+        sunlight.update({ frame: view.frame })
       }
       return
     }
@@ -273,16 +266,9 @@ const Solar = (() => {
     sun.material = view.material
     if (!view.halo.parent) sun.add(view.halo)
     view.glow.visible = false
-    status.textContent = ''
-    byId('surfaceType').textContent = animated ? 'Simulated solar activity' : data.surface + ' · ' + config.label
-    byId('solarMotion').hidden = !animated
-    byId('solarReplay').hidden = band !== 'flare'
-    byId('solarFrame').value = String(frame)
-    byId('solarFrame').setAttribute('aria-valuetext', utc(frame))
-    byId('solarUTC').textContent = utc(frame)
-    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-solar]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.solar === band))
-    }
+    focus.update({ loading: '' })
+    focus.update({ surface: animated ? 'Simulated solar activity' : data.surface + ' · ' + config.label })
+    sunlight.update({ band, frame, motion: animated, replay: band === 'flare', utc: utc(frame) })
     if (view.playing) {
       if (frame === times.length - 1) stop()
       else view.timer = window.setTimeout(() => display('flare', frame + 1), frame === peak ? 1600 : 680)
@@ -302,7 +288,7 @@ const Solar = (() => {
       return
     }
     view.playing = true
-    byId('playFlare').textContent = 'Ⅱ Pause'
+    sunlight.update({ play: 'Ⅱ Pause' })
     display('flare', view.paused ? (view.frame + 1) % times.length : 0)
   }
 

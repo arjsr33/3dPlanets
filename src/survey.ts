@@ -1,3 +1,4 @@
+import { skyStatus } from './view.ts'
 import { surveyDetail } from './survey-detail.ts'
 import type { AtlasNode, View, SkyModel, Open, Mark, Pin, Project } from './atlas.ts'
 import type { SloanData, SloanGalaxy, SloanGroup } from './datasets.ts'
@@ -253,12 +254,7 @@ function createSurveyMap (world: AtlasNode, nearby: AtlasNode, invalidate: ()=>v
   let thickness = .10, previous: number[] | undefined
   const normal = new THREE.Vector3()
   function draw (renderer: THREE.WebGLRenderer, lens: THREE.PerspectiveCamera, camera: View) {
-    const status = document.querySelector<HTMLButtonElement>('#surveyStatus')
-    if (status) {
-      status.hidden = !!raw
-      status.textContent = failure ? 'Survey unavailable · Retry' : 'Loading Sloan survey…'
-      status.disabled = !failure
-    }
+    skyStatus.update({ survey: raw ? '' : failure ? 'Survey unavailable · Retry' : 'Loading Sloan survey…' })
     if (!raw) return
     galaxies.graphic.visible = layers.galaxies
     filaments.graphic.visible = layers.filaments

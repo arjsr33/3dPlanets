@@ -1,3 +1,5 @@
+import { decodeBase, opening, tileQueue, tileReader, type Tile, type BaseRequest } from './survey-tiles.ts'
+import type { SurveyData, Slice } from './spatial.ts'
 import { skyStatus } from './view.ts'
 import { surveyDetail } from './survey-detail.ts'
 import type { AtlasNode, View, SkyModel, Open, Mark, Pin, Project } from './atlas.ts'
@@ -6,7 +8,6 @@ import type { Route, Routes } from './routes.ts'
 import * as THREE from 'three'
 import { CosmicWeb } from './cosmic.ts'
 import { Stellar } from './stellar.ts'
-import { Surfaces } from './surfaces.ts'
 
 type Kind = 'void' | 'filament' | 'scl'
 
@@ -102,6 +103,26 @@ const Sloan = (() => {
   return { build, colors }
 })()
 
+async function unpackBase (input: BaseRequest) {
+  let worker: Worker | undefined
+  try {
+    worker = new Worker(new URL('./survey-base.worker.ts', import.meta.url), { type: 'module' })
+    const active = worker
+    return await new Promise<SurveyData>((resolve, reject) => {
+      active.onmessage = e => resolve(e.data)
+      active.onerror = e => { e.preventDefault(); reject() }
+      active.onmessageerror = () => reject()
+      // Retain the packed copy until decoding succeeds for browsers
+      // that disable workers or fail to fetch a worker module.
+      active.postMessage(input)
+    })
+  } catch {
+    return decodeBase(input)
+  } finally {
+    worker?.terminate()
+  }
+}
+
 // Positions are quantized once for transport. Both render passes share the
 // same camera and scale. Lines only join consecutive points on one spine.
 function createSurveyMap (world: AtlasNode, nearby: AtlasNode, invalidate: ()=>void) {
@@ -113,12 +134,16 @@ function createSurveyMap (world: AtlasNode, nearby: AtlasNode, invalidate: ()=>v
     opacity: { value: 1 }, pivot: { value: new THREE.Vector3() },
     span: { value: 1 }, pixels: { value: 1 }
   }
-  const center = new THREE.Vector3(0, 255 * unit, 20 * unit)
-  const view = { center, span: 850 * unit, yaw: 1.15, tilt: 1.16, fade: 1, outer: 1, survey: 1 }
+  const center = new THREE.Vector3(0, opening.y * unit, opening.z * unit)
+  const view = { center, span: opening.span * unit, yaw: opening.yaw, tilt: opening.tilt, fade: 1, outer: 1, survey: 1 }
   Object.assign(world, { view, last: nearby })
   Object.assign(nearby, { point: nearby.view.center, collection: true, color: '#ffe5ab' })
   let refine: ReturnType<typeof surveyDetail>
   let raw: Int16Array, galaxies: ReturnType<typeof mesh>, filaments: ReturnType<typeof mesh>
+  let tiles: ReturnType<typeof tileQueue> | undefined
+  let active: Slice | undefined, waiting: Slice | undefined
+  let settle: ReturnType<typeof setTimeout> | undefined
+  let enabled = false
   let loading = false, failure = false, filter: Kind = 'scl'
   function init () {
     world.route.expand?.()
@@ -148,7 +173,7 @@ function createSurveyMap (world: AtlasNode, nearby: AtlasNode, invalidate: ()=>v
         a.point.distanceToSquared(area.point) - b.point.distanceToSquared(area.point)).slice(0, 5)
     }
   }
-  function mesh (positions: Int16Array, indices?: Uint32Array) {
+  function mesh (positions: Int16Array, indices?: Uint32Array, previewCount = 0) {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     const count = indices ? indices.length : positions.length / 3
@@ -157,13 +182,15 @@ function createSurveyMap (world: AtlasNode, nearby: AtlasNode, invalidate: ()=>v
     // Sample by original row, never by projected position. Changing the
     // camera cannot reshuffle the pattern. Preserve whole line segments.
     const stride = indices ? 2 : 1
-    const sample = new Uint32Array(Math.ceil(count / (stride * 3)) * stride)
+    const sample = new Uint32Array(indices ? Math.ceil(count / 6) * 2 : previewCount)
     for (let i = 0; i < sample.length; i += stride) {
-      sample[i] = indices ? indices[3 * i] : 3 * i
+      sample[i] = indices ? indices[3 * i] : i
       if (indices) sample[i + 1] = indices[3 * i + 1]
     }
     const preview = new THREE.BufferAttribute(sample, 1)
     geometry.setIndex(preview)
+    // Later tiles fill currently unused rows. Never cull against a
+    // bounding sphere computed from the first batch alone.
     const material = new THREE.ShaderMaterial({
       uniforms, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
       defines: indices ? { SPINE: 1 } : {},
@@ -199,6 +226,7 @@ function createSurveyMap (world: AtlasNode, nearby: AtlasNode, invalidate: ()=>v
         }`
     })
     const graphic = indices ? new THREE.LineSegments(geometry, material) : new THREE.Points(geometry, material)
+    graphic.frustumCulled = false
     graphic.scale.setScalar(unit / 50)
     graphic.position.z = Stellar.centerDistance
     scene.add(graphic)
@@ -217,44 +245,82 @@ function createSurveyMap (world: AtlasNode, nearby: AtlasNode, invalidate: ()=>v
       }
     }
   }
+  function suspend () {
+    enabled = false
+    active = waiting = previous = undefined
+    clearTimeout(settle)
+    tiles?.select()
+  }
+
+  function refineVisible () {
+    if (!waiting || !tiles?.complete) return
+    refine(waiting)
+    waiting = undefined
+  }
+
   function load () {
-    if (loading || raw) return
+    enabled = true
+    if (loading) return
+    if (tiles) {
+      tiles.retry()
+      invalidate()
+      return
+    }
     loading = true
     failure = false
     init()
-    fetch(Surfaces.base + 'survey.bin?v=17').then(response => {
+    const files = import.meta.glob<string>('/.generated/sloan/*', { eager: true, query: '?url', import: 'default' })
+    async function read (name: string) {
+      const response = await fetch(files['/.generated/sloan/' + name])
       if (!response.ok) throw Error('Survey HTTP ' + response.status)
-      return response.arrayBuffer()
-    }).then(bytes => {
-      const n = world.pointCount
-      if (bytes.byteLength !== (n + world.galaxyCount) * 6) throw Error('Incomplete survey')
-      const positions = new Int16Array(bytes)
-      const edges = new Uint32Array((n - world.filaments.length) * 2)
-      let k = 0
-      for (const f of world.filaments) {
-        for (let i = f.offset + 1; i < f.offset + f.points; i++) {
-          edges[k++] = i - 1
-          edges[k++] = i
+      return response
+    }
+    const base = read('base.bin').then(r => r.arrayBuffer()).then(buffer => unpackBase({
+      buffer, galaxies: world.galaxyCount, lengths: Uint32Array.from(world.filaments, f => f.points)
+    }))
+    const directory: Promise<Tile[]> = read('index.json').then(r => r.json())
+    Promise.all([base, directory]).then(([data, manifest]) => {
+      const n = data.spinePoints * 3
+      const points = new Int16Array(world.galaxyCount * 3)
+      points.set(data.positions.subarray(n))
+      filaments = mesh(data.positions.subarray(0, n), data.edges)
+      galaxies = mesh(points, undefined, Math.ceil(world.galaxyCount / 3))
+      let first = points.length, last = 0
+      refine = surveyDetail(data, (result, slice) => {
+        if (active !== slice) return
+        if (first < last) {
+          const attr = galaxies.graphic.geometry.getAttribute('position') as THREE.BufferAttribute
+          attr.updateRange.offset = first
+          attr.updateRange.count = last - first
+          attr.needsUpdate = true
+          first = points.length
+          last = 0
         }
-      }
-      filaments = mesh(positions.subarray(0, n * 3), edges)
-      galaxies = mesh(positions.subarray(n * 3))
-      refine = surveyDetail({ positions, edges, spinePoints: n }, result => {
         galaxies.resolve(result.galaxies)
         filaments.resolve(result.filaments)
         uniforms.sampleWeight.value = 1
         invalidate()
       })
-      raw = positions
+      const endpoint = document.querySelector<HTMLMetaElement>('meta[name="space-entry"]')?.content
+      const reader = tileReader(manifest, i => read('tile-' + i + '.bin').then(r => r.arrayBuffer()), endpoint)
+      tiles = tileQueue(manifest, reader, block => {
+        const at = block.tile.offset * 3
+        points.set(block.points, at)
+        first = Math.min(first, at)
+        last = Math.max(last, at + block.points.length)
+        refine.append(block)
+      }, () => { refineVisible(); invalidate() })
+      raw = data.positions
     }).catch(() => { failure = true }).finally(() => {
       loading = false
       invalidate()
     })
   }
-  let thickness = .10, previous: number[] | undefined
+  let thickness = opening.thickness, previous: number[] | undefined
   const normal = new THREE.Vector3()
   function draw (renderer: THREE.WebGLRenderer, lens: THREE.PerspectiveCamera, camera: View) {
-    skyStatus.update({ survey: raw ? '' : failure ? 'Survey unavailable · Retry' : 'Loading Sloan survey…' })
+    skyStatus.update({ survey: failure || tiles?.error ? 'Survey unavailable · Retry' :
+      !raw ? 'Loading Sloan survey…' : waiting || active && uniforms.sampleWeight.value !== 1 ? 'Loading survey detail…' : '' })
     if (!raw) return
     galaxies.graphic.visible = layers.galaxies
     filaments.graphic.visible = layers.filaments
@@ -263,17 +329,27 @@ function createSurveyMap (world: AtlasNode, nearby: AtlasNode, invalidate: ()=>v
     uniforms.section.value = section
     lens.getWorldDirection(normal)
     const center = camera.center
-    const key = [center.x, center.y, center.z, size, normal.x, normal.y, normal.z, section]
-    if (!previous || key.some((value, i) => previous![i] !== value)) {
+    const key = [center.x, center.y, center.z, size, normal.x, normal.y, normal.z, section, Number(layers.galaxies)]
+    if (enabled && (!previous || key.some((value, i) => previous![i] !== value))) {
       const k = 50 / unit
       galaxies.preview()
       filaments.preview()
       uniforms.sampleWeight.value = 2.4
-      refine({
+      active = {
         x: center.x * k, y: center.y * k, z: (center.z - Stellar.centerDistance) * k,
         nx: normal.x, ny: normal.y, nz: normal.z, radius: size * 43 + 50,
         halfDepth: section === 1 ? Infinity : size * 34 * section + 50
-      })
+      }
+      waiting = undefined
+      clearTimeout(settle)
+      tiles!.select()
+      settle = setTimeout(() => {
+        if (!active) return
+        waiting = active
+        tiles!.select(layers.galaxies ? active : undefined)
+        refineVisible()
+        invalidate()
+      }, 60)
       previous = key
     }
     uniforms.opacity.value = (camera.survey ?? 0) * (1 - THREE.MathUtils.smoothstep(camera.span, 4e9, 19e9))
@@ -381,7 +457,7 @@ function createSurveyMap (world: AtlasNode, nearby: AtlasNode, invalidate: ()=>v
       } else break
     }
   }
-  return { prepare, load, draw, pins, layers,
+  return { prepare, load, suspend, draw, pins, layers,
     get thickness () { return thickness },
     set thickness (value) { thickness = value },
     get filter () { return filter },

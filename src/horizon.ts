@@ -195,19 +195,33 @@ function createHorizon (context: THREE.WebGLRenderer, globe: AtlasNode, sky: Atl
   // PR3 SMICA I_STOKES, Galactic HEALPix NESTED via CDS HiPS order 1
   // (NSIDE 512). Bilinear sampling at cell centers, south to north,
   // l increasing from 0. Store 3 µK per byte step with a bias of 128.
-  function setSky (buffer: ArrayBuffer) {
-    map = new Uint8Array(buffer)
-    const texture = new THREE.DataTexture(map, width, height,
+  function setSky (buffer: ArrayBuffer, preview = false) {
+    if (preview && map) return
+    const data = new Uint8Array(buffer)
+    if (!preview) map = data
+    const texture = new THREE.DataTexture(data, preview ? width / 8 : width, preview ? height / 8 : height,
       context.capabilities.isWebGL2 ? THREE.RedFormat : THREE.LuminanceFormat)
     if (context.capabilities.isWebGL2) texture.wrapS = THREE.RepeatWrapping
     texture.minFilter = texture.magFilter = THREE.LinearFilter
     texture.needsUpdate = true
+    uniforms.temperatures.value?.dispose()
     uniforms.temperatures.value = texture
     uniforms.ready.value = 1
   }
 
   const pending = new Set<string>(), failed = new Set<string>()
   function load (includePoints = true) {
+    if (!map && !uniforms.temperatures.value && !pending.has('Planck map')) {
+      const files = import.meta.glob<string>('/.generated/sky-preview.bin', { eager: true, query: '?url', import: 'default' })
+      fetch(files['/.generated/sky-preview.bin']).then(async response => {
+        if (!response.ok || map) return
+        const buffer = await response.arrayBuffer()
+        if (buffer.byteLength === width * height / 64) {
+          setSky(buffer, true)
+          invalidate()
+        }
+      }).catch(() => {}) // Optional transition layer. The full map loads independently.
+    }
     function request (name: string, url: string, bytes: number, receive: (data:ArrayBuffer)=>void) {
       if (pending.has(name)) return
       pending.add(name)

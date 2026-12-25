@@ -1,11 +1,13 @@
+import type { Block } from './survey-tiles.ts'
 import { indexSurvey, type Selection, type Slice, type SurveyData } from './spatial.ts'
 
 // During motion the GPU clips a stable preview immediately. Refine only
 // after input quiets. At most one query runs and one newer view is retained.
 export function surveyDetail (
-  data: SurveyData, apply: (result: Selection) => void,
+  data: SurveyData, apply: (result: Selection, slice: Slice) => void,
   start = () => new Worker(new URL('./survey.worker.ts', import.meta.url), { type: 'module' })
 ) {
+  const blocks: Block[] = []
   let worker: Worker | undefined
   let local: ReturnType<typeof indexSurvey> | undefined
   let latest: Slice | undefined
@@ -14,7 +16,7 @@ export function surveyDetail (
 
   function finish (result: Selection) {
     busy = false
-    if (!latest) apply(result)
+    if (!latest) apply(result, current!)
     else if (!timer) run()
   }
 
@@ -33,7 +35,7 @@ export function surveyDetail (
     latest = undefined
     busy = true
     if (!worker) {
-      local ??= indexSurvey(data)
+      local ??= indexSurvey({ ...data, blocks })
       finish(local(current))
       return
     }
@@ -66,9 +68,20 @@ export function surveyDetail (
     fallback()
   }
 
-  return (slice: Slice) => {
+  const select = (slice: Slice) => {
     latest = slice
     clearTimeout(timer)
     timer = setTimeout(run, 115)
   }
+  function append (block: Block) {
+    blocks.push(block)
+    if (!worker) return
+    try {
+      worker.postMessage(block)
+    } catch {
+      if (busy) latest ??= current
+      fallback()
+    }
+  }
+  return Object.assign(select, { append })
 }

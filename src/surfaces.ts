@@ -34,6 +34,7 @@ const Surfaces = (() => {
   // A 512 px equirectangular preview has about one texel per screen
   // pixel at a projected radius of 512 / (2π). Keep it until the swap.
   const previews = new WeakMap<THREE.Texture, string>()
+  const retry = new WeakMap<THREE.Texture, number>()
   function overview (file: string) {
     const texture = map('preview/' + file)
     previews.set(texture, file)
@@ -43,11 +44,14 @@ const Surfaces = (() => {
   function upgrade (uniform: THREE.IUniform) {
     const preview = uniform.value
     const file = previews.get(preview)
-    if (!file) return
+    if (!file || (retry.get(preview) || 0) > performance.now()) return
     previews.delete(preview)
     map(file, loaded => {
       uniform.value = loaded
       preview.dispose()
+    }, () => {
+      retry.set(preview, performance.now() + 30000)
+      if (uniform.value === preview) previews.set(preview, file)
     })
   }
 
@@ -426,9 +430,38 @@ const Surfaces = (() => {
     if (next !== current) mesh.geometry = levels[next]
   }
 
+  // Only the largest visible non-inspected disk can retain an additional
+  // full map. The existing preview stays bound until decoding succeeds.
+  let approaching: Detail | undefined
+  function approach (mesh?: Surface) {
+    if (approaching?.mesh === mesh) return
+    if (approaching) {
+      approaching.uniforms.surface.value = approaching.preview
+      approaching.texture?.dispose()
+      approaching = undefined
+    }
+    if (!mesh || detailed?.mesh === mesh || mesh.userData.procedural) return
+    const uniforms = mesh.material.uniforms
+    const view: Detail = { mesh, uniforms, preview: uniforms.surface.value }
+    approaching = view
+    view.texture = map(mesh.name.toLowerCase() + '.webp', loaded => {
+      if (approaching === view || detailed?.texture === loaded) {
+        uniforms.surface.value = loaded
+        if (detailed?.texture === loaded) focus.update({ loading: '' })
+      }
+    }, () => {
+      if (approaching === view) view.texture = undefined
+      else if (detailed?.mesh === mesh && detailed.texture === view.texture) focus.update({ loading: 'Showing preview' })
+    })
+  }
+
   function inspect (mesh?: Surface | null) {
     if (mesh) prepare(mesh, true)
     if (mesh && detailed?.mesh === mesh) return
+    const incoming = mesh && approaching?.mesh === mesh && approaching.texture && mesh.name !== 'Titan'
+      ? approaching : undefined
+    if (incoming) approaching = undefined
+    else approach()
     if (detailed) {
       if (detailed.mesh.userData.simplified) {
         detailed.mesh.geometry.dispose()
@@ -456,7 +489,7 @@ const Surfaces = (() => {
     if (mesh.userData.simplified) mesh.geometry = rock(mesh.userData)
     else if (!mesh.userData.model && !mesh.userData.procedural) mesh.geometry = globe
     uniforms.inspecting.value = true
-    detailed = { mesh, uniforms, preview: uniforms.surface.value }
+    detailed = incoming ?? { mesh, uniforms, preview: uniforms.surface.value }
     if (mesh.userData.procedural) return
     if (mesh.name === 'Titan') {
       titanView(false)
@@ -470,6 +503,10 @@ const Surfaces = (() => {
         uniforms.stormMap.value = loaded
         uniforms.hasStormMap.value = true
       })
+    }
+    if (incoming) {
+      if (uniforms.surface.value !== incoming.texture) focus.update({ loading: 'Loading surface…' })
+      return
     }
     focus.update({ loading: 'Loading surface…' })
     const texture = map(mesh.name.toLowerCase() + '.webp', loaded => {
@@ -534,7 +571,7 @@ const Surfaces = (() => {
   }
 
   const previewURL = (name: string) => base + 'preview/' + name.toLowerCase() + '.webp'
-  return { create, prepare, refine, inspect, createSun, refineSun, previewURL, titanView, base }
+  return { create, prepare, refine, approach, inspect, createSun, refineSun, previewURL, titanView, base }
 })()
 
 export { Surfaces }

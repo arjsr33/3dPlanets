@@ -242,6 +242,7 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
   function leave () {
     mode = transition = hover = zoomTarget = flight = dots = null
     departingHole = false
+    survey.suspend()
     atlasView.update({ deep: false, departing: false })
     render('deepPanel', null)
     layer.replaceChildren()
@@ -269,6 +270,7 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
     selected = target
     mode = route === group ? 'group' : route === directory ? 'holes' : route === atlas.route ? 'super' :
       selected.horizon ? 'horizon' : selected.web ? 'web' : selected.collection ? 'cluster' : selected.member ? 'photo' : selected.stellar ? 'stellar' : 'record'
+    if (!(mode === 'web' && selected.survey)) survey.suspend()
     if (mode === 'web') {
       area = selected
       area.route.expand?.()
@@ -282,7 +284,6 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
         }
       }
       if (area.survey) survey.load()
-      if (area === universe) horizon.load()
       if (before === 'super' && area === web.home) area.last = flow.virgo
       if (old?.basin === area || (area === web && old?.index && old.web)) area.last = old
       neighborhood = old?.basin === area ? old : null

@@ -34,7 +34,7 @@ let prepareRoute: ReturnType<typeof catalogueLoader>, ephemeris: PositionTable |
 let quality: Quality = 'auto'
 let frameBudget = new FrameBudget()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-const positionFiles = import.meta.glob<string>('/.generated/*.bin', { query: '?url', import: 'default', eager: true })
+const positionFiles = import.meta.glob<string>('/.generated/de440-*.bin', { query: '?url', import: 'default', eager: true })
 let scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer
 let sun: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, clock: THREE.Clock
 const planets: SolarBody[] = []
@@ -327,7 +327,14 @@ function showLoadingError (message: string) {
 
 function hideLoadingScreen () {
   loading.update({ fading: true })
-  setTimeout(() => loading.update({ done: true }), 500)
+  setTimeout(() => {
+    loading.update({ done: true })
+    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./space-cache.js', { type: 'module' }).catch(() => {
+        // Rendering and the normal HTTP cache work without service workers.
+      })
+    }
+  }, 500)
 }
 
 function mountLabels () {
@@ -391,20 +398,26 @@ function setEpoch (timestamp: number) {
   sun.rotation.y = 0
   pendingDate = false
   datePicker.value = new Date(epoch).toISOString().slice(0, 10)
-  bodies.forEach(state => {
-    const { data } = state
+  for (const state of bodies) {
     state.days = 0
-    const orbit = data.elements
-      ? Orbits.fromElements(data.elements, epoch)
-      : Orbits.atDate(data.name as Parameters<typeof Orbits.atDate>[0], epoch)
-    state.orbit = orbit
-    state.axisRotation = new THREE.Quaternion()
-      .setFromAxisAngle(new THREE.Vector3(0, 1, 0), orbit.node * radians)
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), orbit.tilt * radians))
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), data.obliquity * radians))
-  })
+    // Keep all clocks running, but construct moon orbits only for systems
+    // the visitor opens. Existing systems follow date changes immediately.
+    if (!state.host || state.orbit) initializeOrbit(state)
+  }
   setOrbitScale()
   clock.start()
+}
+
+function initializeOrbit (state: SolarBody) {
+  const { data } = state
+  const orbit = data.elements
+    ? Orbits.fromElements(data.elements, epoch)
+    : Orbits.atDate(data.name as Parameters<typeof Orbits.atDate>[0], epoch)
+  state.orbit = orbit
+  state.axisRotation = new THREE.Quaternion()
+    .setFromAxisAngle(new THREE.Vector3(0, 1, 0), orbit.node * radians)
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), orbit.tilt * radians))
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), data.obliquity * radians))
 }
 
 function compactMoonAxis (planet: SolarBody, moons: SolarBody[]) {
@@ -573,12 +586,24 @@ function positionPlanetLabels () {
     labels.reserve(width, 0, 275, 56)
   }
 
+  let candidate: SolarBody['mesh'] | undefined
+  let largest = 80
+  const ratio = renderer.getPixelRatio()
   // Reserve the projected disks before placing names around them.
   activeBodies.forEach(({ mesh, radius: bodyRadius, label, named, data }) => {
     if (!mesh.visible) return
     point.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse)
     const radius = bodyRadius * focalLength / -point.z
-    if (radius > 0) Surfaces.refine(mesh, radius * renderer.getPixelRatio())
+    if (radius > 0) {
+      const pixels = radius * ratio
+      Surfaces.refine(mesh, pixels)
+      if (pixels > largest && mesh !== systemHost?.mesh && !data.procedural &&
+        Math.abs(point.x) * focalLength < -point.z * (width / 2 + radius) &&
+        Math.abs(point.y) * focalLength < -point.z * (height / 2 + radius)) {
+        candidate = mesh
+        largest = pixels
+      }
+    }
     if (!labelsVisible || !named) return
     point.applyMatrix4(camera.projectionMatrix)
     if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1 || Math.abs(point.z) > 1) {
@@ -590,6 +615,7 @@ function positionPlanetLabels () {
     const y = Math.round((1 - point.y) * height / 2)
     labels.add(label, x, y, radius, !!data.simplified && activeBodies.length > 12)
   })
+  Surfaces.approach(candidate)
   labels.draw(width, height)
 }
 
@@ -671,7 +697,9 @@ function moonStatus (host: SolarBody) {
 
 function refreshSystem () {
   const host = systemHost!
-  const moons = (host.showAll ? host.moons : host.featured).slice().sort((a, b) => a.orbit.a - b.orbit.a)
+  const moons = (host.showAll ? host.moons : host.featured).slice()
+  for (const moon of moons) if (!moon.orbit) initializeOrbit(moon)
+  moons.sort((a, b) => a.orbit.a - b.orbit.a)
   moonGroup.clear()
   for (const moon of moons) {
     if (!moon.mesh) createBodyGraphics(moon)

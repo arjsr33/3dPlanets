@@ -43,3 +43,35 @@ test('distant Sun and Earth use small maps and promote each layer once without b
   assert.deepEqual(layers.map(layer => layer.value.name), original)
   assert.deepEqual(requests, [...previews, 'textures/preview/earth.webp', ...original])
 })
+
+test('zoom retains the preview and reuses the approaching map at inspection', t => {
+  const requests: string[] = []
+  let finish: () => void = () => assert.fail('no full map')
+  t.mock.method(TextureLoader.prototype, 'load', (file: string, ready?: (map: Texture) => void) => {
+    const texture = new Texture()
+    texture.name = file
+    requests.push(file)
+    if (ready) finish = () => ready(texture)
+    return texture
+  })
+  const planet = Surfaces.create(Appearance.apply({
+    name: 'Mars', displayRadius: 1, equatorial: 3396, polar: 3376, obliquity: 25,
+    info: { diameter: '6,792 km', facts: '' }
+  }))
+  Surfaces.prepare(planet)
+  const layer = planet.material.uniforms.surface
+  const preview = layer.value
+  Surfaces.approach(planet)
+  Surfaces.approach(planet)
+  Surfaces.inspect(planet)
+  assert.equal(layer.value, preview)
+  finish()
+  assert.equal(layer.value.name, 'textures/mars.webp')
+  assert.deepEqual(requests, ['textures/preview/mars.webp', 'textures/mars.webp'])
+  Surfaces.inspect(null)
+  assert.equal(layer.value, preview)
+  Surfaces.approach(planet)
+  Surfaces.approach()
+  finish()
+  assert.equal(layer.value, preview)
+})

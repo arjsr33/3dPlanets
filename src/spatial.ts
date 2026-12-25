@@ -1,3 +1,5 @@
+import { intersects, type Block } from './survey-tiles.ts'
+
 // Coordinates stay in the survey's signed 16-bit units. A 32³ grid costs
 // 128 KiB in offsets plus one 32-bit row index per point or segment.
 export interface Slice {
@@ -14,6 +16,7 @@ export interface SurveyData {
   positions: Int16Array
   edges: Uint32Array
   spinePoints: number
+  blocks?: Block[]
 }
 export interface Selection {
   galaxies: Uint32Array<ArrayBuffer>
@@ -80,12 +83,27 @@ export class SliceIndex {
   }
 }
 
-export function indexSurvey ({ positions, edges, spinePoints }: SurveyData) {
+export function indexSurvey ({ positions, edges, spinePoints, blocks = [] }: SurveyData) {
   const split = spinePoints * 3
   const galaxies = new SliceIndex(positions.subarray(split))
   const filaments = new SliceIndex(positions.subarray(0, split), edges)
-  return (slice: Slice): Selection => ({
-    galaxies: galaxies.select(slice),
-    filaments: filaments.select(slice)
-  })
+  return (slice: Slice): Selection => {
+    const preview = galaxies.select(slice)
+    const lines = filaments.select(slice)
+    if (!blocks.length) return { galaxies: preview, filaments: lines }
+    const detail: number[] = []
+    const { x, y, z, nx, ny, nz, radius, halfDepth } = slice
+    for (const { tile, points } of blocks) {
+      if (!intersects(tile, slice)) continue
+      for (let i = 0; i < points.length; i += 3) {
+        const a = points[i] - x, b = points[i + 1] - y, c = points[i + 2] - z
+        if (a * a + b * b + c * c <= radius * radius &&
+          Math.abs(a * nx + b * ny + c * nz) <= halfDepth) detail.push(tile.offset + i / 3)
+      }
+    }
+    const rows = new Uint32Array(preview.length + detail.length)
+    rows.set(preview)
+    rows.set(detail, preview.length)
+    return { galaxies: rows, filaments: lines }
+  }
 }

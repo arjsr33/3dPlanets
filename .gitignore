@@ -4,3 +4,11 @@ dist/
 *.tsbuildinfo
 __pycache__/
 .generated/
+.env
+.env.*
+.vscode/
+.DS_Store
+coverage/
+*.log
+test-results/
+playwright-report/

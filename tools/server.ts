@@ -9,6 +9,7 @@ import type { Tile } from '../src/survey-tiles.ts'
 
 const compress = promisify(gzip)
 const contentTypes: Record<string, string> = {
+  '.webmanifest': 'application/manifest+json', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.txt': 'text/plain',
   '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.woff2': 'font/woff2', '.bin': 'application/octet-stream', '.json': 'application/json',
   '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg'
@@ -61,6 +62,7 @@ export async function createOrigin (dir: string) {
     let file: string
     try {
       file = decodeURIComponent(new URL(req.url!, 'http://localhost').pathname).slice(1) || 'index.html'
+      if (file.endsWith("/")) file += "index.html"
     } catch {
       res.writeHead(400).end()
       return
@@ -101,5 +103,5 @@ export async function createOrigin (dir: string) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT || 3000)
   const origin = await createOrigin(join(process.cwd(), 'dist'))
-  origin.listen(port, process.env.HOST || '127.0.0.1', () => console.log('3DSpace listening on port ' + port))
+  origin.listen(port, process.env.HOST || '127.0.0.1', () => console.log('Cosmos3D listening on port ' + port))
 }

@@ -1,4 +1,4 @@
-name: Test and publish 3DSpace
+name: Test and publish Cosmos3D
 
 on:
   push:
@@ -28,6 +28,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: npm run check:release
+      - name: Check repository notices
+        run: test -s dist/notices.txt
+      - name: Test accessibility, search and offline support
+        run: CHROME="$(command -v google-chrome)" npm run check:browser
       - name: Mark the built page with the source commit
         run: |
           sed -i "s|<head>|<head>\\n    <meta name=\"build-commit\" content=\"$GITHUB_SHA\">|" dist/index.html
@@ -71,7 +76,7 @@ jobs:
   cloudflare:
     name: Publish to Cloudflare Pages
     if: >
-      github.repository == 'arjsr33/3DSpace' && vars.CLOUDFLARE_PAGES_ENABLED == 'true' &&
+      github.repository == 'arjsr33/cosmos3d' && vars.CLOUDFLARE_PAGES_ENABLED == 'true' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: build

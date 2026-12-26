@@ -1,3 +1,4 @@
+import { motion, reducedMotion } from './motion.ts'
 import { actions, atlas } from './view.ts'
 import { render } from './ui.tsx'
 import { flushSync } from 'react-dom'
@@ -37,7 +38,7 @@ export function createSpaceflight (routes: Routes, galaxy: Route, solarRoute: Ro
   const localCamera = new THREE.PerspectiveCamera()
   const full = Math.log(158000)
   const local = -4
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const reduced = reducedMotion
   let level = local
   let target = local
   let journey: { start: number, from: number, duration: number, point: THREE.Vector3 } | null = null
@@ -299,7 +300,7 @@ export function createSpaceflight (routes: Routes, galaxy: Route, solarRoute: Ro
       renderer.render(scene, localCamera)
       sky.material.opacity = .8
     } else {
-      const speed = solar.paused || document.hidden ? 0 : 2 ** el('exoRate').valueAsNumber
+      const speed = solar.paused || motion.read().frozen || document.hidden ? 0 : 2 ** el('exoRate').valueAsNumber
       const entries = exo.draw(renderer, dt, speed, pullback, instant)
       instant = false
       labelSet(entries)

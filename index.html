@@ -3,20 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>3DSpace · Space Explorer</title>
-    <meta
-      name="description"
-      content="Explore the Solar System, zoom out to the Local Group and visit stars, binary systems, exoplanets and black holes in 3D."
-    />
+    <meta name="theme-color" content="#10182b" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Cosmos3D · Explore the universe</title>
+    <meta name="description" content="A free, open-source 3D atlas. Explore the Solar System, search for stars and galaxies, and zoom out to the cosmic microwave background." />
+    <link rel="canonical" href="https://cosmos3d.org/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://cosmos3d.org/" />
+    <meta property="og:title" content="Cosmos3D · Explore the universe" />
+    <meta property="og:description" content="From a moon of Saturn to the cosmic web. Search astronomical catalogues and explore their sources in 3D." />
+    <meta property="og:image" content="https://cosmos3d.org/preview.png" />
+    <meta property="og:image:alt" content="The interactive Solar System and orbit controls in Cosmos3D" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./cosmos.svg" />
+    <link rel="apple-touch-icon" href="./cosmos-192.png" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="vendor/orbitron.css" />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌌</text></svg>"
-    />
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Cosmos3D","url":"https://cosmos3d.org/","applicationCategory":"EducationalApplication","operatingSystem":"Web","isAccessibleForFree":true,"browserRequirements":"JavaScript and WebGL for 3D"}</script>
   </head>
   <body>
     <div id="app"></div>
+    <noscript>Enable JavaScript to explore in 3D. <a href="./about/">About Cosmos3D</a> · <a href="./privacy/">Privacy</a></noscript>
     <script type="module" src="/src/app.ts"></script>
   </body>
 </html>

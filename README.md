@@ -1,22 +1,60 @@
-# Solar System Explorer
+# Cosmos3D
 
-[Open the interactive solar system](https://arjsr33.github.io/3DSpace/)
+[Explore cosmos3d.org](https://cosmos3d.org/) · [Text catalogue](https://cosmos3d.org/?mode=text) · [GitHub Pages mirror](https://arjsr33.github.io/cosmos3d/) · [Contribute](CONTRIBUTING.md)
 
-Select a planet, its label, or its name in the panel to fly in. Drag the globe to rotate it or select **Auto spin**. Zoom with the wheel, pinch gesture, + and − buttons, or keyboard. Choose **Info** for more details and **← System** or Escape to go back.
+Cosmos3D is a free, non-commercial astronomy project maintained in India. Explore the Solar System, follow a star into another galaxy or zoom out to the cosmic microwave background. It runs in the browser without a user account.
 
-**H** hides or restores the controls. While hidden, moving the pointer or tapping brings the screen buttons back for 2.5 seconds. **F** toggles fullscreen where the browser supports it. Space pauses the simulation, R resets it, and 1, 2 and 3 select camera views.
+[![Cosmos3D with the Solar System and orbit controls](public/preview.png)](https://cosmos3d.org/)
 
-## Model and scale
+## Find an object
 
-- The planet details include [JPL's satellite counts](https://ssd.jpl.nasa.gov/sats/discovery.html) as checked in December 2026.
-- [JPL's approximate planetary positions](https://ssd.jpl.nasa.gov/planets/approx_pos.html) supply the orbital elements and rates from Table 1, fitted for 1800–2050. The browser clock at page load sets the starting epoch, using UTC as an approximation to TDB. The Earth marker uses the Earth–Moon barycenter.
-- The simulation holds the fitted ellipse at that epoch and solves Kepler's equation as time advances. It omits subsequent gravitational perturbations and is intended for visualization. One real second advances one Earth day at 1×. Individual speed sliders can intentionally move planets out of sync. Reset restores the starting epoch.
-- **True distances** uses a common scale of one scene unit per astronomical unit. **Compact** changes the semimajor axis of each orbit for readability while retaining its eccentricity, orientation, phase and period. Both views enlarge the Sun and planets for visibility.
-- The globes use equatorial and polar radii, axial tilts and rotation periods from the [NASA planetary fact sheets](https://nssdc.gsfc.nasa.gov/planetary/factsheet/). The overview illustrates the tilt and spin without reconstructing exact pole directions or prime meridians. Close-ups use a fixed viewing light and independent rotation for exploring the surface.
-- Planet, Earth cloud and night maps, Saturn ring and Sun textures are by [Solar System Scope](https://www.solarsystemscope.com/textures/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Maps were resized and encoded for the web. These are static, color-adjusted maps. They do not show current cloud or storm conditions.
+Press **/** or select **Search the universe**. Try **Titan**, **Sgr A***, **M31**, a PGC number or **CMB**. Filter by object type, use the arrow keys and press Enter. Recent destinations stay on your device. **Clear recent** removes them.
 
-## Development
+The catalogue lists individually addressable destinations. Survey point clouds, decorative stars and belt particles are rendered collectively. The text catalogue works without WebGL. See [accessibility](https://cosmos3d.org/accessibility/) and [privacy](https://cosmos3d.org/privacy/).
 
-Run `python3 -m http.server 5501` in the repository and open [localhost](http://localhost:5501/). No build step is needed. Use HTTP for local texture development. Opening the HTML directly uses the hosted texture directory because browsers restrict local WebGL image loading.
+| Action | Controls |
+| --- | --- |
+| Zoom, orbit or rotate a globe | Pinch, wheel, + or −, drag |
+| Hide or restore controls | H or the visibility button |
+| Toggle fullscreen when supported | F |
+| Pause orbital time or reset the Solar System | Space or R |
+| Choose a Solar System camera | 1, 2 or 3 |
+| Reduce automatic movement | Reduce motion or Pause motion in the panel |
 
-Run `node --test tests/orbits.test.js` to compare the positions with stored [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) vectors and check orbit geometry and periodicity.
+## Reading the model
+
+Open **Position & sources** for the methods and references behind a view. Planet positions use a compact fit to [JPL DE440](https://ssd.jpl.nasa.gov/planets/eph_export.html) where available, with orbital models for other bodies and dates. Changing rates independently breaks physical synchronisation. Compact mode changes orbital spacing. Display radii can be exaggerated even at true distances.
+
+Beyond the Solar System, directions and distances locate objects in three dimensions. Some distances refer to a host or group, or are estimated from nearby sightlines. A measured direction alone cannot establish depth. A survey’s coverage limits what appears in the atlas. Weather, plasma and black hole views are illustrative reconstructions. Use scientific ephemerides for observation planning.
+
+## Run locally
+
+Use the Node version in [.nvmrc](.nvmrc) and npm. A fresh checkout includes the input catalogues and assets.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the URL printed by Vite. For a production build and checks, run
+
+```sh
+npm test
+npm run build
+npm run check:release
+npx playwright install chromium --only-shell
+npm run check:browser
+npm run preview
+```
+
+The browser check also accepts a Chrome executable in `CHROME`. TypeScript, React and Three.js power the interface and renderer. Workers handle catalogue search and simulation work. Vite prepares ephemeris pages, spatial tiles and search data. A service worker caches the application and previously requested assets. Offline coverage depends on what you have visited and browser storage.
+
+## Publishing
+
+Deploy the contents of `dist/` to an HTTPS static host. The optional Node origin (`npm start` after building) also serves a precomputed survey entry point. The public deployments require no VPS. [GitHub Actions](.github/workflows/pages.yml) checks pull requests and publishes a single tested artifact to both hosts on pushes to main. The cloud credential is available only to the deployment step in the protected production environment.
+
+[Releases](https://github.com/arjsr33/cosmos3d/releases) follow semantic versioning. For a rollback, revert the affected commits on main through the same checks. Verify the build commit on both hosts. Avoid rewriting history.
+
+## Community and licensing
+
+See [AGENTS.md](AGENTS.md), the [contributor guide](CONTRIBUTING.md), [conduct policy](CODE_OF_CONDUCT.md), [security reporting](SECURITY.md) and [changelog](CHANGELOG.md). Original project code is available under the [MIT licence](LICENSE). Images, fonts, data and other dependencies retain [separate terms and credits](ATTRIBUTION.md).

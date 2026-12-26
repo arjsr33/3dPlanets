@@ -1,3 +1,4 @@
+import { motion } from './motion.ts'
 import { Fragment, useReducer, type CSSProperties, type ReactNode } from 'react'
 import { render, Slot } from './ui.tsx'
 import { atlas as atlasView, model, skyStatus } from './view.ts'
@@ -102,7 +103,7 @@ function locateBlackHoles (records: HoleRow[], sky: SkyModel) {
 }
 
 
-function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labelSet: (entries:Label[])=>void, go: (route:Route)=>void, reduced: MediaQueryList, sky: Sky, renderer: THREE.WebGLRenderer, catalogues: Catalogues) {
+function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labelSet: (entries:Label[])=>void, go: (route:Route)=>void, reduced: { readonly matches: boolean }, sky: Sky, renderer: THREE.WebGLRenderer, catalogues: Catalogues) {
   const { BlackHoles, VirgoCatalog, StellarSurveys } = catalogues
   const members = LocalGroup.members()
   const mw = members[0]
@@ -807,7 +808,7 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
         graphics.clear()
       }
     }
-    distant.draw(renderer, dt, mode === 'stellar' ? zoom : 1, 1 + 48 * (1 - t) ** 3, paused ? 0 : speed, reduced.matches)
+    distant.draw(renderer, dt, mode === 'stellar' ? zoom : 1, 1 + 48 * (1 - t) ** 3, paused || motion.read().frozen ? 0 : speed, reduced.matches)
     return true
   }
 
@@ -1265,7 +1266,7 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
       if (drawFlyby(now, dt)) return
     }
     const disk = mode === 'record' && modeled
-    const moving = disk && !paused && !document.hidden
+    const moving = disk && !paused && !motion.read().frozen && !document.hidden
     if (!dirty && !transition) {
       if (disk) lens.draw(renderer, zoom, 1, moving, false, panX, panY)
       return

@@ -52,8 +52,8 @@ test('stable labels cause no style writes and a moving label changes only its tr
   }
   assert.equal(label.hidden, false)
   assert.deepEqual(changes, [
-    'translate3d(60px, 60px, 0) translate(-50%, -50%)', '--leader 0', 'below false',
-    'translate3d(64px, 60px, 0) translate(-50%, -50%)'
+    'translate3d(60px, 55px, 0) translate(-50%, -50%)', '--leader 0', 'below false',
+    'translate3d(64px, 55px, 0) translate(-50%, -50%)'
   ])
 })
 
@@ -67,7 +67,7 @@ test('labels avoid reserved space, prioritize named bodies and recover after cli
   layout.add(planet.label, 50, 50, 10)
   layout.draw(100, 100)
   assert.ok(planet.changes.includes('below true'))
-  assert.ok(planet.changes[0].includes('50px, 70px'))
+  assert.ok(planet.changes[0].includes('50px, 75px'))
   assert.notEqual(moon.changes[0], planet.changes[0])
   for (const blocked of [true, false]) {
     layout.begin()

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://cosmos3d.org/sitemap.xml

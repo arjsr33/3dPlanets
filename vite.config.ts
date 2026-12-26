@@ -10,6 +10,11 @@ import { tsImport } from 'tsx/esm/api'
 import { splitEphemeris } from './tools/ephemeris-pages.ts'
 
 export default defineConfig(async (): Promise<UserConfig> => {
+  const { buildIndex } = await tsImport(resolve('tools/search-build.ts'), import.meta.url)
+  const [nearby, deep] = buildIndex()
+  await mkdir('.generated/search', { recursive: true })
+  await Promise.all([writeFile('.generated/search/nearby.json', JSON.stringify(nearby)),
+    writeFile('.generated/search/deep.json', JSON.stringify(deep))])
   const pages = splitEphemeris(await readFile('textures/de440.bin'))
   await mkdir('.generated', { recursive: true })
   await Promise.all(pages.map((bytes, index) => writeFile('.generated/de440-' + index + '.bin', bytes)))
@@ -39,7 +44,7 @@ export default defineConfig(async (): Promise<UserConfig> => {
   }))
   return {
     base: './',
-    publicDir: false,
+    publicDir: 'public',
     plugins: [react(), {
       name: 'space-textures',
       apply: 'build' as const,
@@ -61,6 +66,12 @@ export default defineConfig(async (): Promise<UserConfig> => {
         ]
       },
       async writeBundle ({ dir = 'dist' }, bundle) {
+        const { staticPages } = await tsImport(resolve('tools/static-pages.tsx'), import.meta.url)
+        await staticPages(dir)
+        const notices = await Promise.all(['react', 'react-dom', 'scheduler', 'three'].map(async name =>
+          name + '\n' + await readFile('node_modules/' + name + '/LICENSE', 'utf8')))
+        notices.push(await readFile('LICENSE', 'utf8'), await readFile('ATTRIBUTION.md', 'utf8'))
+        await writeFile(dir + '/notices.txt', notices.join('\n\n'))
         await cp('textures', dir + '/textures', {
           recursive: true, dereference: true, filter: file => !file.endsWith('de440.bin') && !file.endsWith('survey.bin')
         })
@@ -75,9 +86,12 @@ export default defineConfig(async (): Promise<UserConfig> => {
           if (!/\.(bin|webp|png|jpg)$/.test(file)) continue
           digest.update(file).update(await readFile(root + file))
         }
+        const shell = ['index.html', 'manifest.webmanifest', 'cosmos.svg', 'cosmos-192.png', 'cosmos-512.png',
+          ...Object.keys(bundle).filter(f => /\.(js|css|woff2)$/.test(f))]
+        digest.update(JSON.stringify(shell)).update(process.env.GITHUB_SHA || 'local')
         const filename = 'tools/cache-worker.ts'
         const { code } = await transformWithOxc(await readFile(filename, 'utf8'), filename)
-        await writeFile(dir + '/space-cache.js', 'const revision = "' + digest.digest('hex') + '"\n' + code)
+        await writeFile(dir + '/space-cache.js', 'const revision = "' + digest.digest('hex') + '"\nconst shell = ' + JSON.stringify(shell) + '\n' + code)
       }
     }]
   }

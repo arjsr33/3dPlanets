@@ -1,3 +1,6 @@
+import { ProjectLinks, PageDialog } from './pages.tsx'
+import { UniversalSearch, TextCatalogue } from './universal.tsx'
+import { motion } from './motion.ts'
 import { useEffect, useRef, useState } from 'react'
 import { Slot } from './ui.tsx'
 import { actions, atlas, belts, catalog, focus, loading, navigation, status, sunlight, system, toolbar, tooltip, weather } from './view.ts'
@@ -5,7 +8,7 @@ import { actions, atlas, belts, catalog, focus, loading, navigation, status, sun
 export function Loading () {
   const state = loading.use()
   return (
-    <div id="loadingScreen" style={{ opacity: state.fading ? 0 : 1, display: state.done ? 'none' : undefined }}>
+    <div id="loadingScreen" role="status" style={{ opacity: state.fading ? 0 : 1, display: state.done ? 'none' : undefined }}>
       <div className="loading-content">
         {state.error || <><div className="solar-loader">
           <div className="sun"></div>
@@ -71,7 +74,9 @@ export function DisplayControls () {
     clearTimeout(idle.current)
     idle.current = 0
     document.body.classList.remove('awake')
-    setHidden(document.body.classList.toggle('controls-hidden'))
+    const hidden = document.body.classList.toggle('controls-hidden')
+    document.getElementById('mainPanel')!.inert = hidden
+    setHidden(hidden)
   }
   async function fullscreen () {
     actions.hideTooltip?.()
@@ -181,7 +186,7 @@ export function ObjectBrowser () {
   return (
     <div className="control-section">
       <div className="section-title">Explore <span id="resultCount">{state.count}</span></div>
-      <input type="search" id="searchBodies" onInput={() => actions.searchBodies?.()} placeholder="Search all 487 objects" aria-label="Search all objects" />
+      <input type="search" id="searchBodies" onInput={() => actions.searchBodies?.()} placeholder="Filter Solar System" aria-label="Filter Solar System objects" />
       <select id="bodyGroup" onChange={() => actions.bodyGroup?.()} aria-label="Browse objects">
         <option value="overview">Sun and planets</option>
         <option value="Planet">Planets</option>
@@ -228,8 +233,8 @@ export function SolarPanel () {
   return (
     <div id="solarPanel" hidden={map.visible}>
       <div className="panel-header">
-        <h1>🌌 Solar System Explorer</h1>
-        <p className="subtitle">8 planets · 465 moons · 13 small worlds</p>
+        <h1>Cosmos3D</h1>
+        <p className="subtitle">Solar System · 8 planets · 465 moons</p>
       </div>
 
       <div id="solarPlacement"><Slot name="solarPlacement" /></div>
@@ -472,7 +477,7 @@ export function Viewport () {
       </div>
       <SystemTools />
       <InspectionTools />
-      <canvas id="spaceCanvas" />
+      <canvas id="spaceCanvas" role="img" aria-label="Three-dimensional sky. Use Search the universe to browse destinations by name or type." />
     </div>
   )
 }
@@ -550,15 +555,31 @@ export function Instructions () {
   )
 }
 
+function MotionControls () {
+  const options = motion.use()
+  useEffect(() => {
+    document.body.classList.toggle('low-motion', options.reduced || options.frozen)
+  }, [options])
+  return <div className="motion-options" role="group" aria-label="Animation preferences">
+    <button aria-pressed={options.reduced} onClick={() => motion.update({ reduced: !options.reduced })}>Reduce motion</button>
+    <button aria-pressed={options.frozen} onClick={() => motion.update({ frozen: !options.frozen })}>{options.frozen ? 'Resume motion' : 'Pause motion'}</button>
+  </div>
+}
+
 export function Explorer () {
+  if (loading.use().error) return <TextCatalogue />
   return <>
     <Loading />
     <DisplayControls />
-    <div id="mainPanel">
+    <main id="mainPanel" aria-label="Space explorer">
       <LocationBar />
+      <UniversalSearch />
+      <MotionControls />
       <GalaxyPanel />
       <SolarPanel />
-    </div>
+      <ProjectLinks />
+    </main>
+    <PageDialog />
     <Viewport />
     <Directory />
     <InfoDialog />

@@ -88,7 +88,7 @@ function init () {
   try {
     renderer = new THREE.WebGLRenderer({ canvas: document.querySelector<HTMLCanvasElement>('#spaceCanvas')!, antialias: true, alpha: true })
   } catch (error) {
-    showLoadingError('Could not start WebGL. Enable hardware acceleration and reload.')
+    showTextCatalogue()
     return
   }
 
@@ -205,19 +205,24 @@ function updateCameraPosition () {
   camera.updateMatrixWorld()
 }
 
-function showLoadingError (message: string) {
-  loading.update({ error: message })
+function registerCache () {
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./space-cache.js', { type: 'module' }).catch(() => {
+      // Rendering and the normal HTTP cache work without service workers.
+    })
+  }
+}
+
+function showTextCatalogue () {
+  loading.update({ error: 'Text catalogue' })
+  registerCache()
 }
 
 function hideLoadingScreen () {
   loading.update({ fading: true })
   setTimeout(() => {
     loading.update({ done: true })
-    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./space-cache.js', { type: 'module' }).catch(() => {
-        // Rendering and the normal HTTP cache work without service workers.
-      })
-    }
+    registerCache()
   }, 500)
 }
 
@@ -1470,4 +1475,4 @@ function animate () {
 }
 
 if (new URLSearchParams(location.search).get('mode') !== 'text') init()
-else showLoadingError('Text catalogue')
+else showTextCatalogue()

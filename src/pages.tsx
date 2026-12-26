@@ -33,7 +33,7 @@ function About () {
     <p>Open <strong>Position &amp; sources</strong> to see how an object was placed. A position can be more certain on the sky than in depth. The explorer uses several kinds of evidence.</p>
     <dl>
       <dt>Observed</dt><dd>Survey coordinates, measured light and telescope images. An image may use infrared or ultraviolet data outside the visible spectrum.</dd>
-      <dt>Calculated</dt><dd>Positions derived from ephemerides, orbital elements or sky coordinates. The model uses approximations and accelerated time.</dd>
+      <dt>Calculated</dt><dd>Positions derived from ephemerides, orbital elements or sky coordinates. At 1×, one second in the model takes one second of real time. You can speed up playback to follow longer orbits.</dd>
       <dt>Estimated</dt><dd>A host or group distance can stand in for a missing measurement. Some black hole depths use nearby sightlines. A shared direction does not prove a physical association.</dd>
       <dt>Illustrative</dt><dd>Surfaces without detailed maps, plasma motion and black hole close-ups are reconstructions. Display sizes and orbit spacing can be exaggerated for readability.</dd>
       <dt>Procedural</dt><dd>Decorative stars, dust and belt particles give visual context. Only individually identified destinations appear in the search catalogue.</dd>

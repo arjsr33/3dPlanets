@@ -1,3 +1,4 @@
+import { spinPeriod } from './playback.ts'
 import { Fragment, useState, type CSSProperties } from 'react'
 import type { SolarBody } from './bodies.ts'
 import { focus, toolbar } from './view.ts'
@@ -92,7 +93,8 @@ function PlanetFacts ({ planet, solar, moons }: Facts) {
           {data.type === 'Dwarf planet' && <>{moons}<br /></>}
           Orbital period · {orbit.period.toLocaleString('en-US', { maximumFractionDigits: 5 })} days<br />
           Semimajor axis · {distance(orbit.a)}<br />
-          {data.spinHours ? 'Rotation · ' + data.spinHours.toFixed(2) + ' hours' : ''}
+          {data.spinHours ? 'Rotation · ' + data.spinHours.toFixed(2) + ' hours'
+            : spinPeriod(data) ? 'Rotation · assumed synchronous' : 'Rotation · no fixed period modeled'}
         </div>
         <div>
           Nearest · {distance(orbit.a * (1 - orbit.e))}<br />
@@ -120,7 +122,7 @@ function PlanetFacts ({ planet, solar, moons }: Facts) {
       </div>
     </div>
     <p><strong>Mean distance</strong> · {info.distance}<br />{info.facts}</p>
-    {data.name === 'Jupiter' && <p>Cloud bands move east and west relative to Jupiter’s rotation. The model blends measured jet speeds between latitudes. The Great Red Spot spins counterclockwise, with a faster rim and slower core. At 1×, one second represents eight Earth hours and the rim turns once in about 13.5 seconds. The colors and motion are simulated using historical observations.</p>}
+    {data.name === 'Jupiter' && <p>Cloud bands move east and west relative to Jupiter’s rotation. The model blends measured jet speeds between latitudes. The Great Red Spot spins counterclockwise, with a faster rim and slower core. At 1× the rim turns once in about 4.5 Earth days. Choose 8 h/s under Clouds to see a turn in 13.5 seconds. The colors and motion are simulated using historical observations.</p>}
   </>
 }
 

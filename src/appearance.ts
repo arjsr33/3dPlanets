@@ -135,7 +135,7 @@ const Appearance = (() => {
 
   function description (data: Specification, procedural: boolean, unknown: boolean, photometry: boolean) {
     const { name } = data
-    if (name === 'Jupiter') return 'Simulated weather · 8 h/s at 1×'
+    if (name === 'Jupiter') return 'Simulated weather · use Clouds to change speed'
     if (name === 'Titan') return 'Cassini · visible-light haze'
     if (unknown) return 'Unresolved · illustrative shape and color'
     if (photometry) return 'Estimated color · illustrative shape'

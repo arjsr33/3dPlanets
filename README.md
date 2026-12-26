@@ -17,6 +17,7 @@ The catalogue lists individually addressable destinations. Survey point clouds, 
 | Zoom, orbit or rotate a globe | Pinch, wheel, + or −, drag |
 | Hide or restore controls | H or the visibility button |
 | Toggle fullscreen when supported | F |
+| Change time speed | 1× is real time. Choose 1 d/s to see one day each second. |
 | Pause orbital time or reset the Solar System | Space or R |
 | Choose a Solar System camera | 1, 2 or 3 |
 | Reduce automatic movement | Reduce motion or Pause motion in the panel |

@@ -121,6 +121,11 @@ const Catalog = (() => {
     })
   }
 
+  // Measured spin periods, independent of the orbital elements. See ATTRIBUTION.md.
+  const rotationHours: Record<string, number> = {
+    Phoebe: 9 + 16 / 60, Nereid: 11.594,
+    Styx: 3.24 * 24, Nix: 1.829 * 24, Kerberos: 5.31 * 24, Hydra: .4295 * 24
+  }
   const extra = SatelliteOrbits
   const notes: Record<string, string> = {
     Pan: 'A tall equatorial ridge gives Pan its distinctive outline. Material from Saturn’s rings has accumulated around its waist.',
@@ -141,7 +146,7 @@ const Catalog = (() => {
       elements: { epochJD, a, e, tilt, node, argument, mean, period }
     })),
     ...moons.map(([name, parent, plane, a, e, tilt, node, argument, mean, period, radius, color, facts]) => body({
-      name, parent, plane, type: 'Moon', diameter: radius * 2, color, facts,
+      name, parent, plane, type: 'Moon', diameter: radius * 2, color, facts, spinHours: rotationHours[name],
       displayRadius: 0.26 + 0.62 * Math.sqrt(radius / 2632),
       elements: { epochJD: name === 'Nereid' ? 2458849.5 : 2451545, a, e, tilt, node, argument, mean, period }
     })),

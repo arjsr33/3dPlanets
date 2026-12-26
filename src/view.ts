@@ -29,7 +29,7 @@ export function model<T extends object> (initial: T) {
 }
 
 export const belts = model({ showAsteroidBelt: true, showTrojans: true, showKuiperBelt: true })
-export const status = model({ fps: 60, date: '', elapsed: '0 d' })
+export const status = model({ fps: 60, date: '', elapsed: '00:00:00' })
 export const loading = model({ error: '', fading: false, done: false })
 export const toolbar = model({
   paused: false, camera: 'default' as string | null, global: 1, moonSpeed: 1, moonSpin: 1,
@@ -40,14 +40,14 @@ export const catalog = model({
 })
 export const system = model({ visible: false, name: '', moons: '', selection: '', dense: false })
 export const focus = model({
-  name: '', surface: '', moons: '', loading: '', satellite: false, inSystem: false,
+  name: '', surface: '', moons: '', loading: '', satellite: false, canSpin: true, inSystem: false,
   spinning: false, feature: false, infrared: false
 })
 export const sunlight = model({
   band: 'activity', motion: true, replay: false, paused: false, rate: 1, frame: 0, max: 0,
   utc: '', play: '▶ Replay'
 })
-export const weather = model({ paused: false, rate: 1, hours: 8 })
+export const weather = model({ paused: false, rate: 1 })
 export const navigation = model({
   directory: '', hint: '', notice: '', showPath: false, message: '', retry: null as (() => void) | null
 })

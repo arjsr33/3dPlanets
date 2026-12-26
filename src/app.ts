@@ -1,3 +1,4 @@
+import { elapsedDays, elapsedLabel, spinAngle, spinPeriod } from './playback.ts'
 import { motion, reducedMotion } from './motion.ts'
 import { planetData } from './planets.ts'
 import './mount.tsx'
@@ -76,7 +77,7 @@ let frameCount = 0
 let lastFpsTime = 0
 let currentFps = 60
 let lastDay: number
-let simulationTime = 0 // Earth days at one day per second
+let simulationTime = 0 // Earth days since the chosen epoch
 const initialEpoch = Date.now()
 let epoch = initialEpoch
 const radians = Math.PI / 180
@@ -413,8 +414,7 @@ function updatePlanetPosition (planet: SolarBody) {
   if (inspection?.planet !== planet) {
     if (planet === systemHost) mesh.quaternion.identity()
     else mesh.quaternion.copy(planet.axisRotation)
-    if (data.spinHours) mesh.rotateY(2 * Math.PI * (days * 24 / data.spinHours % 1))
-    else if (planet.host) mesh.rotateY(2 * Math.PI * (days / orbit.period % 1))
+    mesh.rotateY(spinAngle(days, spinPeriod(data)))
   }
 }
 
@@ -703,7 +703,7 @@ function updateFlight () {
     if (body !== systemHost) updatePlanetPosition(body)
   }
   systemHost.mesh.quaternion.identity().slerp(systemHost.axisRotation, 1 - flight.progress)
-  systemHost.mesh.rotateY(2 * Math.PI * (systemHost.days * 24 / (systemHost.data.spinHours || Infinity) % 1))
+  systemHost.mesh.rotateY(spinAngle(systemHost.days, spinPeriod(systemHost.data)))
   if (flight.entering) {
     cameraPhi = THREE.MathUtils.lerp(solarView.phi, Math.PI / 3, progress)
   } else {
@@ -843,7 +843,8 @@ function showBody (planet: SolarBody) {
       latitude, longitude, name === 'Pluto' ? 0 : -obliquity * radians, 'ZXY'
     ))
   }
-  setSpin(!!planet.host && moonSpin > 0)
+  const period = spinPeriod(planet.data)
+  setSpin(!!period && (!planet.host || moonSpin > 0))
   if (name === 'Jupiter') {
     setFeatureFocus(false)
     // Preserve the incoming hemisphere, then turn toward the storm as we zoom.
@@ -851,7 +852,7 @@ function showBody (planet: SolarBody) {
     inspection.trackStorm = true
   }
   document.body.classList.add('inspecting')
-  focus.update({ name, surface: surface || '', satellite: !!planet.host,
+  focus.update({ name, surface: surface || '', satellite: !!planet.host, canSpin: !!period,
     moons: planet.moons?.length ? moonStatus(planet) : '', inSystem: !!systemHost, infrared: false })
   toolbar.update({ info: planet.data.info.facts })
   if (planet === star) {
@@ -907,7 +908,7 @@ function setSpin (spin: boolean) {
   focus.update({ spinning: spin })
 }
 
-function updateInspection (seconds: number) {
+function updateInspection (seconds: number, deltaDays = 0) {
   const view = inspection!
   if (view.zoomGoal != null) {
     view.zoom = easeZoom(view.zoom, view.zoomGoal, seconds)
@@ -928,12 +929,13 @@ function updateInspection (seconds: number) {
     else view.trackedZoom = view.zoom
     if (view.focused !== (view.zoom >= 4)) setFeatureFocus(view.zoom >= 4)
   }
-  if (motion.read().frozen) seconds = 0
-  if (view.planet === star) Solar.advance(seconds, view.spin ? seconds * 0.16 : 0)
-  if (view.spin) {
-    const rate = view.planet.host ? moonSpin : 1
-    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), seconds * 0.16 * rate)
-    view.orientation.multiply(turn)
+  const planet = view.planet
+  const rate = planet === star ? 1 : planet.speedMultiplier * (planet.host ? moonSpin : 1)
+  const angle = view.spin ? spinAngle(deltaDays * rate, spinPeriod(planet.data)) : 0
+  if (planet === star) Solar.advance(deltaDays ? seconds : 0, angle)
+  if (angle) {
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle)
+    view.orientation.multiply(turn).normalize()
   }
   updateCameraPosition()
   view.planet.mesh.quaternion.copy(camera.quaternion).multiply(view.orientation)
@@ -960,7 +962,7 @@ function leaveInspection () {
   document.body.classList.remove('inspecting')
   if (planet === star) {
     Solar.leave()
-    sun.rotation.set(0, simulationTime * 2 * Math.PI / 25, 0)
+    sun.rotation.set(0, spinAngle(simulationTime, spinPeriod(star.data)), 0)
   }
   // Hidden orbits kept their clocks during inspection. Restore their current
   // transforms even when the user paused while looking at a surface.
@@ -1252,6 +1254,7 @@ function togglePause () {
 
 function resetSimulation () {
   moonSpeed = moonSpin = globalSpeedMultiplier = 1
+  actions.weatherSpeed?.(1)
   toolbar.update({ moonSpeed, moonSpin, global: 1 })
   for (const planet of bodies) {
     if (planet.dense) planet.showAll = false
@@ -1377,7 +1380,7 @@ function updateStats () {
     status.update({ date: iso })
     if (!pendingDate && document.activeElement !== datePicker) datePicker.value = iso
   }
-  const elapsed = Math.floor(simulationTime) + ' d'
+  const elapsed = elapsedLabel(simulationTime)
   if (status.read().elapsed !== elapsed) status.update({ elapsed })
 }
 
@@ -1433,10 +1436,10 @@ function animate () {
     voyage.draw(seconds)
     return
   }
-  const delta = motion.read().frozen ? 0 : seconds * globalSpeedMultiplier
-  if (!isPaused && !document.hidden && delta > 0) {
+  const delta = isPaused || motion.read().frozen ? 0 : elapsedDays(seconds, globalSpeedMultiplier)
+  if (delta > 0) {
     simulationTime += delta
-    if (inspection?.planet !== star) sun.rotation.y += delta * 2 * Math.PI / 25
+    if (inspection?.planet !== star) sun.rotation.y += spinAngle(delta, spinPeriod(star.data))
     for (const body of bodies) body.days += delta * body.speedMultiplier * (body.host ? moonSpeed : 1)
     // Only the inspected mesh needs a live position. Keep its lighting
     // and the arrival path correct without projecting invisible siblings.
@@ -1464,10 +1467,10 @@ function animate () {
     const jupiter = systemHost === planets[4] ? solarView.position : planets[4].mesh.position
     debris.update((epoch - initialEpoch) / 86400000 + simulationTime, jupiter)
   }
-  if (!motion.read().frozen && !document.hidden && systemHost === planets[4] && systemHost.mesh.visible) {
+  if (delta > 0 && systemHost === planets[4] && systemHost.mesh.visible) {
     JupiterWeather.advance(systemHost.mesh.material.uniforms, seconds)
   }
-  if (inspection) updateInspection(seconds)
+  if (inspection) updateInspection(seconds, delta)
 
   updateStats()
   positionPlanetLabels()

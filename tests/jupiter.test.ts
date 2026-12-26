@@ -36,9 +36,11 @@ test('a layer only changes speed where it is invisible, including across linear-
   }
 })
 
-test('the weather clock advances independently of globe rotation at eight Earth hours per second', () => {
+test('Jupiter weather starts in real time and completes one storm turn in 4.5 days', () => {
   const state = { windTime: { value: 0 }, stormAngle: { value: 0 } }
-  for (let i = 0; i < 54; i++) Weather.advance(state, 0.25)
+  Weather.advance(state, 1)
+  assert.ok(Math.abs(state.windTime.value * Weather.cycle * 86400 - 1) < 1e-10)
+  Weather.advance(state, 4.5 * 86400 - 1)
   assert.ok(Math.abs(state.windTime.value * Weather.cycle - 4.5) < 1e-10)
   assert.ok(Math.abs(state.stormAngle.value - tau) < 1e-10)
 })

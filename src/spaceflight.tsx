@@ -1,3 +1,4 @@
+import { timeDescription, timeRates } from './playback.ts'
 import { motion, reducedMotion } from './motion.ts'
 import { actions, atlas } from './view.ts'
 import { render } from './ui.tsx'
@@ -118,7 +119,7 @@ export function createSpaceflight (routes: Routes, galaxy: Route, solarRoute: Ro
       if (!exo) exo = createExosystem(sky)
       exo.load(host)
       exo.select(item, !animate || changed)
-      if (changed) el('exoRate').value = '0'
+      if (changed) el('exoRate').value = '1'
     } else if (changed) {
       solar.resetCamera()
     }
@@ -189,13 +190,13 @@ export function createSpaceflight (routes: Routes, galaxy: Route, solarRoute: Ro
       (host.count > 1 ? ' Only the selected host and its planets are shown in this multiple-star system.' : '') +
       (host.worlds.some(p => p.estimated) ? ' Missing orbital values are estimated using Kepler’s third law.' : '') +
       (host.worlds.some(p => !p.axis || !p.period) ? ' Unknown orbits are shown as stationary markers.' : '')
-    atlas.update({ note, canPlay: !!exo.rate })
+    atlas.update({ note, canPlay: exo.hasOrbits })
     playback()
   }
 
   function playback () {
-    const speed = 2 ** el('exoRate').valueAsNumber
-    atlas.update({ rate: speed, playing: !solar.paused, playback: exo.rate ? number(exo.rate * speed) + ' Earth days per second' : '' })
+    const speed = timeRates[el('exoRate').valueAsNumber]
+    atlas.update({ rate: speed, playing: !solar.paused, playback: exo.hasOrbits ? timeDescription(speed) : '' })
     return speed
   }
 
@@ -300,7 +301,7 @@ export function createSpaceflight (routes: Routes, galaxy: Route, solarRoute: Ro
       renderer.render(scene, localCamera)
       sky.material.opacity = .8
     } else {
-      const speed = solar.paused || motion.read().frozen || document.hidden ? 0 : 2 ** el('exoRate').valueAsNumber
+      const speed = solar.paused || motion.read().frozen || document.hidden ? 0 : timeRates[el('exoRate').valueAsNumber]
       const entries = exo.draw(renderer, dt, speed, pullback, instant)
       instant = false
       labelSet(entries)

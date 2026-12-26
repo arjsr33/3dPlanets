@@ -1,3 +1,4 @@
+import { elapsedDays } from './playback.ts'
 import type { Surface } from './bodies.ts'
 import type { AtlasNode, Sky } from './atlas.ts'
 import * as THREE from 'three'
@@ -119,7 +120,7 @@ function createExosystem (sky: Sky) {
   const point = new THREE.Vector3()
   const { noise, surface, glow } = createStarMaterials()
   const palette = [0x91b8bd, 0xb88068, 0xd1a77b, 0xafac9e, 0x7399bc, 0xc2a090, 0xc4af88]
-  let host: AtlasNode, bodies: Orbiter[] = [], days: number, rate: number, time = 0
+  let host: AtlasNode, bodies: Orbiter[] = [], days: number, time = 0
   let selected: Orbiter | undefined, distance: number, zoom: number, yaw: number, tilt: number, focus: number
   function load (next: AtlasNode) {
     if (host === next) return
@@ -130,8 +131,6 @@ function createExosystem (sky: Sky) {
       group.remove(child)
     }
     days = 0
-    const periods = host.worlds.map(p => p.period).filter(Boolean)
-    rate = periods.length ? Math.min(...periods) / 45 : 0
     const extents = host.worlds.filter(p => p.axis).flatMap(p =>
       [p.axis * (1 - (p.e ?? 0)), p.axis * (1 + (p.e ?? 0))])
     const near = extents.length ? Math.min(...extents) : 1
@@ -171,7 +170,7 @@ function createExosystem (sky: Sky) {
           new THREE.LineBasicMaterial({ color: 0x94badc, opacity: .32, transparent: true }))
         group.add(line)
       }
-      return { item, mesh, radius, at: (d: number) => compact(orbit.position(item.period ? d : 0)) }
+      return { item, mesh, radius, at: (d: number) => compact(orbit.position(item.period && item.axis ? d : 0)) }
     })
     distance = 46
     center.set(0, 0, 0)
@@ -188,14 +187,13 @@ function createExosystem (sky: Sky) {
 
   function draw (renderer: THREE.WebGLRenderer, dt: number, speed: number, pullback: number, instant: boolean) {
     time += dt * Math.min(speed, 1)
-    days += rate * speed * dt
+    days += elapsedDays(dt, speed)
     const { clientWidth: w, clientHeight: h } = renderer.domElement
     const lerp = instant ? 1 : 1 - Math.exp(-dt * 7)
     focus = THREE.MathUtils.lerp(focus, selected ? 1 : 0, lerp)
     for (const body of bodies) {
       const { mesh, at } = body
       mesh.material.uniforms.time.value = time
-      mesh.rotation.y = time * .066
       if (at) mesh.position.copy(at(days))
     }
     // Follow a moving target exactly once close. On exit keep its last
@@ -242,7 +240,7 @@ function createExosystem (sky: Sky) {
 
   return {
     load, select, draw, rotate, pick,
-    get rate () { return rate },
+    get hasOrbits () { return bodies.some(body => body.at && body.item.period && body.item.axis) },
     get zoom () { return zoom },
     set zoom (value) { zoom = value }
   }

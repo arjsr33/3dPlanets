@@ -1,3 +1,4 @@
+import { rateLabel, timeDescription, timeRates } from './playback.ts'
 import { ProjectLinks, PageDialog } from './pages.tsx'
 import { UniversalSearch, TextCatalogue } from './universal.tsx'
 import { motion } from './motion.ts'
@@ -163,8 +164,8 @@ export function GalaxyPanel () {
         <div id="targetFacts">{state.target}</div>
         <div id="exoControls" hidden={!state.canPlay}>
           <button id="exoPause" onClick={() => actions.exoPause?.()}>{state.playing ? 'Pause' : 'Play'}</button>
-          <input type="range" id="exoRate" onInput={() => actions.exoRate?.()} defaultValue="0" min="-3" max="3" step="1" aria-label="Orbit playback speed" />
-          <output htmlFor="exoRate" id="exoSpeed">{state.rate + '×'}</output>
+          <input type="range" id="exoRate" onInput={() => actions.exoRate?.()} defaultValue="1" min="1" max={timeRates.length - 1} step="1" aria-label="Orbit playback speed" aria-valuetext={timeDescription(state.rate)} />
+          <output htmlFor="exoRate" id="exoSpeed">{rateLabel(state.rate)}</output>
         </div>
         <div id="playbackRate">{state.playback}</div>
         <div id="exoObjects"><Slot name="exoObjects" /></div>
@@ -253,16 +254,15 @@ export function SolarPanel () {
         </div>
 
         <div className="global-speed-control">
-          <label htmlFor="globalSpeed">Global Speed:</label>
+          <label htmlFor="globalSpeed">Time speed</label>
           <input
             type="range"
-            id="globalSpeed" onInput={e => actions.globalSpeed?.(e.currentTarget.valueAsNumber)}
-            min="0"
-            max="100"
-            step="0.1"
-            value={state.global}
+            id="globalSpeed" onInput={e => actions.globalSpeed?.(timeRates[e.currentTarget.valueAsNumber])}
+            min="0" max={timeRates.length - 1} step="1"
+            aria-valuetext={timeDescription(state.global)}
+            value={timeRates.indexOf(state.global)}
           />
-          <span id="globalSpeedValue">{state.global.toFixed(1) + 'x'}</span>
+          <output id="globalSpeedValue" htmlFor="globalSpeed">{rateLabel(state.global)}</output>
         </div>
         <div className="global-speed-control">
           <label htmlFor="moonSpeed">Moon orbits</label>
@@ -283,7 +283,7 @@ export function SolarPanel () {
           <button type="submit">Go</button>
           <button id="nowBtn" onClick={() => actions.nowBtn?.()} type="button">Now</button>
         </form>
-        <p className="scale-note">1× advances one day per second. Bodies are enlarged. Choose a date and press Go to pause there.</p>
+        <p className="scale-note">1× is real time. Move the time slider to speed up orbits and rotation. Bodies are enlarged. Choose a date and press Go to pause there.</p>
       </div>
 
       <ObjectBrowser />
@@ -424,12 +424,14 @@ export function InspectionTools () {
           <div className="planet-tools" role="group" aria-label="Simulated Jupiter weather">
             <button id="pauseWeather" aria-label={clouds.paused ? 'Play Jupiter weather' : 'Pause Jupiter weather'} onClick={() => actions.pauseWeather?.()}>{clouds.paused ? '▶ Play' : 'Ⅱ Pause'}</button>
             <label htmlFor="weatherSpeed">Clouds</label>
-            <input id="weatherSpeed" aria-valuetext={clouds.hours + ' Earth hours per second'} onInput={e => actions.weatherSpeed?.(e.currentTarget.valueAsNumber)} type="range" min="0" max="4" step="1" defaultValue="2" aria-label="Jupiter weather speed" />
-            <output htmlFor="weatherSpeed" id="weatherSpeedValue">{clouds.rate + '×'}</output>
+            <input id="weatherSpeed" aria-valuetext={timeDescription(clouds.rate)} aria-label="Jupiter weather speed"
+              onInput={e => actions.weatherSpeed?.(timeRates[e.currentTarget.valueAsNumber])} type="range"
+              min="1" max={timeRates.indexOf(86400)} step="1" value={timeRates.indexOf(clouds.rate)} />
+            <output htmlFor="weatherSpeed" id="weatherSpeedValue">{rateLabel(clouds.rate)}</output>
             <button id="stormFocus" onClick={() => actions.stormFocus?.()} title={state.feature ? 'Restore the full disk' : 'Zoom to the Great Red Spot'}>{state.feature ? 'Full Jupiter' : 'Great Red Spot'}</button>
           </div>
         </div>
-        <div id="moonSpinControl" hidden={!state.satellite}>
+        <div id="moonSpinControl" hidden={!state.satellite || !state.canSpin}>
           <label htmlFor="moonSpin">Moon spin</label>
           <input id="moonSpin" onInput={e => actions.moonSpin?.(e.currentTarget.valueAsNumber)} type="range" min="0" max="5" step="0.1" value={speed.moonSpin} />
           <output htmlFor="moonSpin" id="moonSpinValue">{speed.moonSpin + '×'}</output>
@@ -437,7 +439,7 @@ export function InspectionTools () {
         <div className="planet-tools" role="group" aria-label="Close-up controls">
           <button id="backToSystem" onClick={() => actions.backToSystem?.()} title={'Back to ' + (state.inSystem ? host.name : 'solar system') + ' (Esc)'}>{state.inSystem ? '← Moons' : '← System'}</button>
           <button id="planetDetails" onClick={() => actions.planetDetails?.()}>Info</button>
-          <button id="spinPlanet" onClick={() => actions.spinPlanet?.()} aria-pressed={state.spinning}>Auto spin</button>
+          <button id="spinPlanet" hidden={!state.canSpin} onClick={() => actions.spinPlanet?.()} aria-pressed={state.spinning}>Auto spin</button>
           <button id="zoomOut" onClick={() => actions.zoomOut?.()} aria-label="Zoom out">−</button>
           <button id="zoomIn" onClick={() => actions.zoomIn?.()} aria-label="Zoom in">+</button>
         </div>

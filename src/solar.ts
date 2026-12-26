@@ -32,7 +32,7 @@ interface SolarView {
 const Solar = (() => {
   const motion = SolarMotion
   const data = {
-    name: 'Sun', type: 'Star', color: 0xffdb89, obliquity: 0,
+    name: 'Sun', type: 'Star', spinHours: 25 * 24, color: 0xffdb89, obliquity: 0,
     surface: 'SDO · 3 Oct 2024',
     info: {
       diameter: '≈ 1.4 million km',

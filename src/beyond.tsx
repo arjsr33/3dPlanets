@@ -1,3 +1,4 @@
+import { timeDescription, timeRates } from './playback.ts'
 import { motion } from './motion.ts'
 import { Fragment, useReducer, type CSSProperties, type ReactNode } from 'react'
 import { render, Slot } from './ui.tsx'
@@ -755,10 +756,11 @@ function createBeyond (routes: Routes, milkyWay: Route, begin: ()=>MapView, labe
           <button type="button" id="starPlayback" onClick={() => { paused = !paused; refresh() }}>
             {paused ? 'Play' : 'Pause'}
           </button>
-          <input type="range" aria-label="Stellar playback speed" min="-3" max="3" defaultValue="0"
-            onInput={e => { speed = 2 ** e.currentTarget.valueAsNumber; refresh() }} />
+          {s.days > 0 && <input type="range" aria-label="Stellar playback speed" aria-valuetext={timeDescription(speed)}
+            min="1" max={timeRates.length - 1} value={timeRates.indexOf(speed)}
+            onInput={e => { speed = timeRates[e.currentTarget.valueAsNumber]; refresh() }} />}
         </div>
-        <p className="deep-note">{s.days ? fmt(speed * distant.rate) + ' Earth days per second' : speed + '× playback'}</p>
+        {s.days > 0 && <p className="deep-note">{timeDescription(speed)}</p>}
       </>
     }
     panel.push(<StellarControls />)

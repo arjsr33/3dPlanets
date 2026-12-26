@@ -1,3 +1,4 @@
+import { elapsedDays } from './playback.ts'
 import type { AtlasNode, Sky, Open } from './atlas.ts'
 import type { Catalogues } from './datasets.ts'
 import type { Routes } from './routes.ts'
@@ -72,7 +73,7 @@ function createDistantView (sky: Sky) {
   const center = new THREE.Vector3()
   const zero = new THREE.Vector3()
   const ray = new THREE.Raycaster()
-  let target: AtlasNode, binary: boolean, cb1: boolean, tilt: number, yaw: number, phase: number, time: number, follow: number, distance: number, rate: number
+  let target: AtlasNode, binary: boolean, cb1: boolean, tilt: number, yaw: number, phase: number, time: number, follow: number, distance: number
 
   function reset () {
     tilt = cb1 ? 68 * Math.PI / 180 : binary ? 1.43 : 1.27
@@ -84,7 +85,6 @@ function createDistantView (sky: Sky) {
     binary = star.kind === 'B'
     cb1 = star.survey === 'cb1'
     phase = time = 0
-    rate = star.days ? star.days / 24 : 0
     pair[1].visible = binary
     pair.forEach((mesh, i) => {
       const tint = binary ? (i ? 0xf2f6ff : 0xa4cdff) : star.kind === 'Y' ? 0xffe4a6 : 0xffc479
@@ -100,7 +100,7 @@ function createDistantView (sky: Sky) {
   function draw (renderer: THREE.WebGLRenderer, dt: number, magnification: number, approach: number, speed: number, instant: boolean) {
     const { clientWidth: w, clientHeight: h } = renderer.domElement
     time += dt * Math.min(1, speed)
-    if (rate) phase = (phase + dt * speed * rate / target.days) % 1
+    if (target.days) phase = (phase + elapsedDays(dt, speed) / target.days) % 1
     const angle = phase * Math.PI * 2
     // Circular illustrative orbits. For WLM-CB1 use the paper's best-fit
     // mass ratio, inclination and radii relative to its separation.
@@ -113,7 +113,7 @@ function createDistantView (sky: Sky) {
       const radius = cb1 ? separation * (i ? 3.9 : 5.9) / 12.8 : binary ? (i ? .56 : .79) : 1 + .08 * pulse
       mesh.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r)
       mesh.scale.setScalar(radius)
-      mesh.rotation.y = time * .05 + i
+      mesh.rotation.y = i
       mesh.material.uniforms.time.value = time
       if (target.kind === 'C') mesh.material.uniforms.tint.value.setRGB(1, .57 - .13 * pulse, .22 - .09 * pulse)
     }
@@ -141,7 +141,6 @@ function createDistantView (sky: Sky) {
   return {
     load, draw, reset, pick,
     get following () { return follow },
-    get rate () { return rate },
     track (index: number) { follow = index },
     rotate (dx: number, dy: number) {
       tilt = THREE.MathUtils.clamp(tilt - dy * .008, .015, Math.PI - .015)

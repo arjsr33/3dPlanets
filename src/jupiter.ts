@@ -1,3 +1,4 @@
+import { elapsedDays } from './playback.ts'
 import type { BodyData, Uniforms } from './bodies.ts'
 import { weather, actions } from './view.ts'
 import * as THREE from 'three'
@@ -18,7 +19,6 @@ const JupiterWeather = (() => {
   const tau = 2 * Math.PI
   const cycle = 3072
   const period = 4.5 // Earth days per turn of the collar, Rogers (2008), 2006 observations.
-  const hoursPerSecond = 8
   // Center and semi-axes of the oval on the 4096 x 2048 cylindrical base map.
   const center = [1499 / 4096, 1 - 1249 / 2048]
   const radii = [94 / 4096, 55 / 2048]
@@ -78,7 +78,7 @@ const JupiterWeather = (() => {
   let paused = false
   function advance (uniforms: Uniforms, seconds: number) {
     if (paused) return
-    days += Math.min(seconds, 0.25) * speed * hoursPerSecond / 24
+    days += elapsedDays(seconds, speed)
     uniforms.windTime.value = (days % cycle) / cycle
     uniforms.stormAngle.value = tau * ((days / period) % 3)
   }
@@ -91,8 +91,8 @@ const JupiterWeather = (() => {
     setPaused(matchMedia('(prefers-reduced-motion: reduce)').matches)
     actions.pauseWeather = () => setPaused(!paused)
     actions.weatherSpeed = value => {
-      speed = 2 ** (value - 2)
-      weather.update({ rate: speed, hours: speed * hoursPerSecond })
+      speed = value
+      weather.update({ rate: speed })
     }
   }
 
@@ -172,7 +172,7 @@ const JupiterWeather = (() => {
     }
   `
 
-  return { orientation, windRows, uniforms, advance, setup, shader, cycle, period, center, hoursPerSecond }
+  return { orientation, windRows, uniforms, advance, setup, shader, cycle, period, center }
 })()
 
 export { JupiterWeather }

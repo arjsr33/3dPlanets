@@ -128,8 +128,8 @@ export function UniversalSearch ({ onSelect }: { onSelect?: (entry: Entry) => vo
         </div>
         {browsing && <div className="examples">{featured.map(name => <button key={name} onClick={() => query(name)}>{name}</button>)}</div>}
         <div className="match-count" role="status">
-          {response?.pending || !response ? 'Loading catalogues…' : browsing ? readable(response.total) + ' destinations' :
-            response.matches ? readable(response.matches) + ' matches' : 'No matches. Try another name or ID.'}
+          {response?.pending || !response ? 'Loading catalogues…' : response.id !== serial.current ? 'Searching…' : browsing ? readable(response.total) + ' destinations' :
+            response.matches === 1 ? '1 match' : response.matches ? readable(response.matches) + ' matches' : 'No matches. Try another name or ID.'}
           {browsing && recent.length > 0 && <button onClick={() => history([])}>Clear recent</button>}
         </div>
         {response?.failed && <p role="alert">Some catalogues are offline. <button onClick={() => {worker.current?.terminate(); worker.current = null; update(undefined); retry(attempt + 1)}}>Retry</button></p>}

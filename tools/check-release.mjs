@@ -12,10 +12,12 @@ const projectEmails = ['contact', 'privacy', 'security']
 const contacts = { privacy: ['privacy'], about: projectEmails, contribute: projectEmails, accessibility: ['contact'] }
 for (const [section, recipients] of Object.entries(contacts)) {
   const page = read(section + '/index.html')
+  assert.match(page, /<title>[^<]+Cosmos3D<\/title>/)
   assert.match(page, /<h1>/)
   for (const recipient of recipients) {
     const address = recipient + '@cosmos3d.org'
-    assert.ok(page.includes(`href="mailto:${address}">${address}</a>`), `${section} should link to ${address}`)
+    const link = `<a href="mailto:${address}">${address}</a>`
+    assert.ok(page.includes(`<!--email_off-->${link}<!--/email_off-->`), `${section} should link to ${address} without JavaScript`)
   }
   assert.ok(read('sitemap.xml').includes('/' + section + '/'))
 }

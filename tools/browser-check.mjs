@@ -47,6 +47,8 @@ try {
   await choose('Titan', /Titan/)
   await page.getByRole('link', { name: 'Privacy', exact: true }).click()
   await page.locator('dialog[open] #page-title').waitFor()
+  const privacyEmail = page.getByRole('link', { name: 'privacy@cosmos3d.org', exact: true })
+  assert.equal(await privacyEmail.getAttribute('href'), 'mailto:privacy@cosmos3d.org')
   await audit('Privacy')
   await page.keyboard.press('Escape')
   await page.waitForURL('**/moons/titan')

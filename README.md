@@ -27,6 +27,16 @@ Open **Position & sources** for the methods and references behind a view. Planet
 
 Beyond the Solar System, directions and distances locate objects in three dimensions. Some distances refer to a host or group, or are estimated from nearby sightlines. A measured direction alone cannot establish depth. A survey’s coverage limits what appears in the atlas. Weather, plasma and black hole views are illustrative reconstructions. Use scientific ephemerides for observation planning.
 
+## Contact
+
+| Topic | Email |
+| --- | --- |
+| Questions, feedback and [accessibility support](https://cosmos3d.org/accessibility/) | [contact@cosmos3d.org](mailto:contact@cosmos3d.org) |
+| [Privacy](https://cosmos3d.org/privacy/) and personal data requests | [privacy@cosmos3d.org](mailto:privacy@cosmos3d.org) |
+| [Private security reports](SECURITY.md) | [security@cosmos3d.org](mailto:security@cosmos3d.org) |
+
+All three addresses reach the project maintainer. Use [GitHub issues](https://github.com/arjsr33/cosmos3d/issues) for public bug reports and scientific corrections. Keep personal information and security reports private.
+
 ## Run locally
 
 Use the Node version in [.nvmrc](.nvmrc) and npm. A fresh checkout includes the input catalogues and assets.

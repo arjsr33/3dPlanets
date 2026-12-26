@@ -12,7 +12,7 @@ export async function staticPages (dir: string) {
     const page = renderToStaticMarkup(<html lang="en">
       <head><meta charSet="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>{title} · Cosmos3D</title><link rel="canonical" href={url} />
-        <style>{'body{background:#10182b;color:#eaf3ff;font:1.06rem/1.65 system-ui;max-width:42rem;margin:3rem auto;padding:0 1.5rem}a{color:#93dbff}h3,dt{font-weight:bold;color:#c3e5ff}dd{margin:0 0 1em}'}</style>
+        <style>{'body{background:#10182b;color:#eaf3ff;font:1.06rem/1.65 system-ui;max-width:42rem;margin:3rem auto;padding:0 1.5rem}a{color:#93dbff;overflow-wrap:anywhere}h3,dt{font-weight:bold;color:#c3e5ff}dd{margin:0 0 1em}'}</style>
       </head><body><main><a href="../">Explore Cosmos3D</a><h1>{title}</h1>
         <Article section={key as Section} /></main></body></html>)
     await mkdir(dir + '/' + key, { recursive: true })

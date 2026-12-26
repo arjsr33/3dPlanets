@@ -13,4 +13,8 @@ Give authors, catalogue edition or observation date, source URL or DOI, coordina
 
 Original code contributions are licensed under the project’s [MIT licence](LICENSE). Document separate third-party terms in [ATTRIBUTION.md](ATTRIBUTION.md). Keep private correspondence, local planning files, API keys and personal information out of issues and commits.
 
-Please follow the [code of conduct](CODE_OF_CONDUCT.md). Use [private reporting](SECURITY.md) for security concerns.
+## Contact the maintainer
+
+Please follow the [code of conduct](CODE_OF_CONDUCT.md). Email [contact@cosmos3d.org](mailto:contact@cosmos3d.org) for contribution questions or accessibility support. Send privacy requests to [privacy@cosmos3d.org](mailto:privacy@cosmos3d.org).
+
+For security concerns, email [security@cosmos3d.org](mailto:security@cosmos3d.org) or use [private reporting on GitHub](SECURITY.md). Keep vulnerability details out of public issues and pull requests.

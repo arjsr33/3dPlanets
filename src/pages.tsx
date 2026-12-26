@@ -15,9 +15,20 @@ export function sectionFor (hash: string): Section | undefined {
   if (hash.startsWith('#/') && Object.hasOwn(sections, key)) return key as Section
 }
 
+function Email ({ to }: { to: 'contact' | 'privacy' | 'security' }) {
+  const address = to + '@cosmos3d.org'
+  return <a href={'mailto:' + address}>{address}</a>
+}
+
 function About () {
   return <>
     <p>Start at Earth, visit a moon of Saturn or trace our place in the cosmic web. Cosmos3D is a personal, non-commercial astronomy project maintained in India by Arjun K.</p>
+    <h3>Contact the maintainer</h3>
+    <dl>
+      <dt>Questions, feedback and accessibility</dt><dd><Email to="contact" /></dd>
+      <dt>Privacy and personal data requests</dt><dd><Email to="privacy" /></dd>
+      <dt>Private security reports</dt><dd><Email to="security" /></dd>
+    </dl>
     <h3>How to read the scene</h3>
     <p>Open <strong>Position &amp; sources</strong> to see how an object was placed. A position can be more certain on the sky than in depth. The explorer uses several kinds of evidence.</p>
     <dl>
@@ -38,7 +49,8 @@ function About () {
 
 function Privacy () {
   return <>
-    <p>Effective 26 December 2026 · Cosmos3D is a personal educational project run by Arjun K in India. This policy covers cosmos3d.org, www.cosmos3d.org and the GitHub Pages mirror.</p>
+    <p>Effective 27 December 2026 · Cosmos3D is a personal educational project run by Arjun K in India. This policy covers cosmos3d.org, www.cosmos3d.org and the GitHub Pages mirror.</p>
+    <p>Email <Email to="privacy" /> with privacy questions, complaints or requests to access, correct or erase personal information. Please keep personal details out of public GitHub issues.</p>
     <h3>What happens during a visit</h3>
     <p>You can explore without an account. The application does not request your physical location, sell personal information, serve advertising or set tracking cookies. It performs searches and renders scenes on your device. Search text is not sent to a search service.</p>
     <p>Cloudflare delivers the custom domains. GitHub serves the mirror and records IP addresses for security. Hosting providers receive network and request information such as your IP address, browser, requested files and time. They may keep security logs or use security cookies. Asset requests can indicate which content you opened.</p>
@@ -47,11 +59,11 @@ function Privacy () {
     <h3>On your device</h3>
     <p>Local storage remembers graphics preferences and up to six recent destinations. Choose <strong>Clear recent</strong> in search to erase those destinations. IndexedDB stores public search catalogues. Browser caches and a service worker store files for faster loading and offline use. These remain until replaced, cleared or evicted. Clearing site data in your browser removes them for that address. Blocking storage may reduce offline functionality.</p>
     <h3>Messages and contributions</h3>
-    <p>If you contact the maintainer, your contact details, message and attachments are used to respond, fix problems or handle requests. Correspondence is kept while needed for that work or legal obligations. Avoid sending sensitive information. Issues and contributions on GitHub are public and can remain in repository history.</p>
-    <p>Service providers may process information outside India. Their own retention and transfer terms apply. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> and <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>.</p>
+    <p>All three project email addresses reach the maintainer’s mailbox hosted by Zoho Mail. The maintainer uses your email address, message and attachments to respond, fix problems or handle requests. Correspondence is kept while needed for that work or legal obligations. Send only what is needed for your request. Public issues and contributions on GitHub can remain in repository history.</p>
+    <p>Service providers may process information outside India. Their own retention and transfer terms apply. See the privacy policies of <a href="https://www.zoho.com/privacy.html">Zoho</a>, <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> and <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>.</p>
     <h3>Children and your choices</h3>
     <p>The explorer does not ask children for personal details. Children should ask an adult before contacting the project or posting publicly. Parents and guardians may contact the maintainer about information a child has shared.</p>
-    <p>For questions, grievances or requests to access, correct or erase information held by the maintainer, request a private follow-up from <a href="https://github.com/arjsr33">the maintainer</a> via <a href={repository + '/issues/new'}>GitHub</a>. Only ask for a contact channel in public. Do not include personal details in the issue. Changes will be published here with a new effective date.</p>
+    <p>Changes to this policy will be published here with a new effective date.</p>
   </>
 }
 
@@ -65,15 +77,17 @@ export function Article ({ section }: { section: Section }) {
     <p>Press / to search by name or catalogue ID. Choose a type to browse a list. Use the arrow keys and Enter to visit a result. Tab moves between links and controls. Escape closes a dialog or steps back from an object.</p>
     <p>Use + and − to zoom, H for controls, F for fullscreen and Space for orbital playback. The Solar System offers camera presets on 1, 2 and 3. Press R to reset. Shortcuts are inactive in search fields.</p>
     <p>Use Reduce motion to limit animated flights. Pause motion stops automatic scene movement. Open Info or Position &amp; sources for written facts, estimates and references. WebGL is required for the 3D view.</p>
-    <p>To report a barrier or request an alternative format, open an <a href={repository + '/issues/new'}>accessibility issue</a>. The page, device and task you were trying to complete help us reproduce the issue.</p>
+    <h3>Accessibility support</h3>
+    <p>To report a barrier or request an alternative format, email <Email to="contact" />. You can also open a <a href={repository + '/issues/new'}>public accessibility issue</a>. Sharing the page, device and task helps us reproduce the issue.</p>
   </>
   return <>
     <p>Help improve the catalogue, correct a scientific detail, test accessibility or contribute code. Start at <a href={repository}>arjsr33/cosmos3d</a>.</p>
     <ol><li>Check <a href={repository + '/issues'}>open issues</a>. For a correction, include the object link and a primary source.</li>
     <li>Fork the repository and follow the <a href={repository + '/blob/main/CONTRIBUTING.md'}>contributor guide</a>.</li>
     <li>Submit a pull request with test results, source references and permission details for any new assets.</li></ol>
-    <p>Questions and feedback · <a href={repository + '/issues'}>GitHub issues</a></p>
-    <p>Report security issues privately through <a href={repository + '/security/advisories/new'}>GitHub</a>.</p>
+    <h3>Where to write</h3>
+    <p>Send questions and feedback to <Email to="contact" />. For privacy requests, email <Email to="privacy" />.</p>
+    <p>Report security issues privately to <Email to="security" /> or use <a href={repository + '/security/advisories/new'}>GitHub’s private reporting form</a>. Keep sensitive details out of public issues and pull requests.</p>
   </>
 }
 

@@ -8,8 +8,15 @@ const html = read('index.html')
 const cache = read('space-cache.js')
 const shell = JSON.parse(cache.match(/^const shell = (.+)$/m)[1])
 for (const file of shell) assert.ok(read(file).length > 0, file)
-for (const section of ['privacy', 'about', 'contribute', 'accessibility']) {
-  assert.match(read(section + '/index.html'), /<h1>/)
+const projectEmails = ['contact', 'privacy', 'security']
+const contacts = { privacy: ['privacy'], about: projectEmails, contribute: projectEmails, accessibility: ['contact'] }
+for (const [section, recipients] of Object.entries(contacts)) {
+  const page = read(section + '/index.html')
+  assert.match(page, /<h1>/)
+  for (const recipient of recipients) {
+    const address = recipient + '@cosmos3d.org'
+    assert.ok(page.includes(`href="mailto:${address}">${address}</a>`), `${section} should link to ${address}`)
+  }
   assert.ok(read('sitemap.xml').includes('/' + section + '/'))
 }
 const script = html.match(/src="\.\/(assets\/index-[^"]+\.js)"/)[1]
